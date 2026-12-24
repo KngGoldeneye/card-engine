@@ -144,13 +144,15 @@ function openCard(card) {
       el('p', { textContent: [card.number && `#${card.number}`, card.rarity].filter(Boolean).join(' ') }),
       rows.length ? el('table', {}, el('tbody', {}, ...rows)) : el('p', { textContent: 'No market price yet.' }),
       el('p', {}, el('a', { href: card.url, target: '_blank', rel: 'noopener', textContent: `View on ${card.source}` })),
+      el('p', {}, el('a', { href: liveLink(`${card.name} ${card.set} ${card.number ?? ''}`), target: '_blank', rel: 'noopener', textContent: 'See live eBay listings' })),
       el('p', {}, el('a', { href: soldLink(`${card.name} ${card.set} ${card.number ?? ''}`), target: '_blank', rel: 'noopener', textContent: 'See sold prices on eBay' })),
     ),
   );
   $('detail').showModal();
 }
 
-const soldLink = (q) => `https://www.ebay.com/sch/i.html?_nkw=${encodeURIComponent(q.trim())}&LH_Sold=1&LH_Complete=1`;
+const liveLink = (q) => `https://www.ebay.com/sch/i.html?_nkw=${encodeURIComponent(q.trim())}`;
+const soldLink = (q) => `${liveLink(q)}&LH_Sold=1&LH_Complete=1`;
 
 const numberOrNull = (input) => (input.value === '' ? null : Number(input.value));
 
@@ -186,6 +188,7 @@ function render() {
   $('count').textContent = message;
 
   $('elsewhere').hidden = !query;
+  $('live').href = liveLink(`${query} card`);
   $('ebay').href = soldLink(`${query} card`);
   $('pricecharting').href = `https://www.pricecharting.com/search-products?q=${encodeURIComponent(query)}&type=prices`;
 }
@@ -244,7 +247,7 @@ async function start() {
   try {
     const data = await loadGames();
     games = data?.games ?? [];
-    if (data?.updated) $('updated').textContent = `Snapshot prices updated ${new Date(data.updated).toLocaleDateString()}.`;
+    if (data?.updated) $('updated').textContent = `Last price update: ${new Date(data.updated).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}.`;
   } catch { /* the search reports the failure */ }
   const tabNames = new Map(TABS);
   for (const [id, name] of games) names.set(id, tabNames.get(String(id)) ?? name);

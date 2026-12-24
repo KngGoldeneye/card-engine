@@ -2,7 +2,7 @@
 
 Look up trading card prices by name or by voice.
 
-- Search every card game in TCGplayer's catalogue (Pokémon, Yu-Gi-Oh!, Lorcana, One Piece and many more), plus Magic live from Scryfall
+- Search every card game in TCGplayer's catalogue (Pokémon, Yu-Gi-Oh!, Lorcana, One Piece and many more), plus Magic from Scryfall. Both sources update prices once a day
 - Filter by game, price, rarity and set
 - Voice search ("Charizard under 50 dollars") in Chrome, Edge and Safari
 - Pick any color for the site

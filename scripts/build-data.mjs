@@ -58,6 +58,10 @@ function rowsFor(categoryId, group, products, prices) {
   });
 }
 
+// When TCGCSV last pulled prices from TCGplayer: the real age of the data.
+const stamp = await fetch('https://tcgcsv.com/last-updated.txt', { headers: { 'User-Agent': 'CardEngine/1.0' } });
+const updated = new Date((await stamp.text()).trim().replace(/([+-]\d\d)(\d\d)$/, '$1:$2')).toISOString();
+
 const categories = (await get('categories'))
   .filter((c) => !SKIP.has(c.categoryId) && (!only || only.includes(c.categoryId)));
 const shards = new Map();
@@ -105,5 +109,5 @@ if (!games.length || failures > requests * 0.02) throw new Error(`Too many failu
 for (const [key, rows] of shards) await writeFile(`data/search/${key}.json`, JSON.stringify(rows));
 games.sort((a, b) => a[1].localeCompare(b[1]));
 await writeFile('data/top/all.json', JSON.stringify(top(overall)));
-await writeFile('data/games.json', JSON.stringify({ updated: new Date().toISOString(), games }));
+await writeFile('data/games.json', JSON.stringify({ updated, games }));
 console.log(`Done: ${games.length} games, ${shards.size} index files, ${requests} requests, ${failures} sets skipped.`);
