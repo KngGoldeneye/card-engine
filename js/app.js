@@ -1,4 +1,4 @@
-import { applyFilters, sortCards, bestPrice, queryShard } from './search.js';
+import { applyFilters, sortCards, bestPrice, queryShard, plainQuery } from './search.js';
 import { search, loadGames } from './sources.js';
 import { ebayReady, liveListings, listingQuery, relevant, summarize, total } from './ebay.js';
 import { setupTheme } from './theme.js';
@@ -189,11 +189,11 @@ function openCard(card) {
   if (live) showLive(card, live);
 }
 
-const liveLink = (q) => `https://www.ebay.com/sch/i.html?_nkw=${encodeURIComponent(q.trim())}`;
+const liveLink = (q) => `https://www.ebay.com/sch/i.html?_nkw=${encodeURIComponent(plainQuery(q))}`;
 
 /** eBay search for sports cards that honours the price filters and sort order. */
 function sportsLink(query, sold) {
-  const params = new URLSearchParams({ _nkw: query, _sacat: '261328' });
+  const params = new URLSearchParams({ _nkw: plainQuery(query), _sacat: '261328' });
   const [min, max] = [$('min').value, $('max').value];
   if (min) params.set('_udlo', min);
   if (max) params.set('_udhi', max);
@@ -217,7 +217,7 @@ function drawSports(query, other) {
   $('grade-box').hidden = !query;
   $('sports-sold').href = sportsLink(full, true);
   $('sports-live').href = sportsLink(full, false);
-  $('sports-guide').href = `https://www.sportscardspro.com/search-products?q=${encodeURIComponent(query)}&type=prices`;
+  $('sports-guide').href = `https://www.sportscardspro.com/search-products?q=${encodeURIComponent(plainQuery(query))}&type=prices`;
   return true;
 }
 

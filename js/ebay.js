@@ -1,6 +1,6 @@
 // Current eBay listings: what sellers are asking right now.
 import { EBAY_API } from './config.js';
-import { words } from './search.js';
+import { words, plainQuery } from './search.js';
 
 export const ebayReady = (api = EBAY_API) => Boolean(api);
 
@@ -47,7 +47,7 @@ const safe = (address, host) => {
 };
 
 export async function liveListings(query, kind) {
-  const res = await fetch(`${EBAY_API}/search?${new URLSearchParams({ q: query.slice(0, 100), kind })}`, { cache: 'no-store' });
+  const res = await fetch(`${EBAY_API}/search?${new URLSearchParams({ q: plainQuery(query).slice(0, 100), kind })}`, { cache: 'no-store' });
   if (!res.ok) throw new Error(`eBay helper answered ${res.status}`);
   const { items, asOf } = await res.json();
   return {

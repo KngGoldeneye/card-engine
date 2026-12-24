@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { shardKeys, queryShard, matches, applyFilters, sortCards, bestPrice } from '../js/search.js';
+import { shardKeys, queryShard, matches, applyFilters, sortCards, bestPrice, plainQuery } from '../js/search.js';
 import { parseSpeech } from '../js/voice.js';
 import { inkFor } from '../js/theme.js';
 
@@ -42,4 +42,9 @@ test('card names containing a game word are left alone', () => {
 test('text colour follows the background', () => {
   assert.equal(inkFor('#16161a'), '#ffffff');
   assert.equal(inkFor('#f4f5f7'), '#000000');
+});
+
+test('brackets do not reach eBay', () => {
+  assert.equal(plainQuery('Cooper Flagg (Ultraviolet)'), 'Cooper Flagg Ultraviolet');
+  assert.equal(plainQuery('Macklin Celebrini, "Young Guns"'), 'Macklin Celebrini Young Guns');
 });
