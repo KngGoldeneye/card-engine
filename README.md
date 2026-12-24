@@ -29,8 +29,9 @@ in `worker/wrangler.toml`.
 1. In the repository on GitHub, open **Settings → Pages** and set **Source** to **GitHub Actions**.
 2. Open **Actions → Publish Card Engine → Run workflow**.
 
-The workflow downloads fresh prices and publishes the site. It then repeats every day.
-The first run takes about 15 minutes. GitHub pauses daily runs after 60 days without changes to a public
+The workflow downloads fresh prices and publishes the site. After that it checks for new prices every hour
+and republishes when there are some. The price source itself updates once a day.
+The first run takes about 15 minutes. GitHub pauses the hourly checks after 60 days without changes to a public
 repository; run the workflow by hand to start them again.
 GitHub Pages is free for public repositories; private ones need a paid plan.
 

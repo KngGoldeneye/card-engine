@@ -3,7 +3,7 @@ on:
   push:
     branches: [main]
   schedule:
-    - cron: "17 21 * * *" # daily, after TCGCSV refreshes
+    - cron: "23 * * * *" # hourly check; publishes only when prices are new
   workflow_dispatch:
 permissions:
   contents: read
@@ -11,9 +11,33 @@ permissions:
   id-token: write
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      publish: ${{ steps.compare.outputs.publish }}
+    steps:
+      # The hourly run reads one tiny file and stops unless TCGCSV has newer
+      # prices than the live site. Pushes and manual runs always publish.
+      - id: compare
+        env:
+          EVENT: ${{ github.event_name }}
+          SITE: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
+        run: |
+          digits() { tr -dc '0-9' | cut -c1-14; }
+          source=$(curl -fsS -A CardEngine/1.0 https://tcgcsv.com/last-updated.txt | digits)
+          live=$(curl -fsSL "$SITE/data/games.json?check=$GITHUB_RUN_ID" | jq -r .updated | digits || true)
+          echo "source $source, live site $live"
+          if [ "$EVENT" = schedule ] && [ "$source" = "$live" ]; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
   publish:
+    needs: check
+    if: needs.check.outputs.publish == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     environment:

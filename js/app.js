@@ -190,6 +190,37 @@ function openCard(card) {
 }
 
 const liveLink = (q) => `https://www.ebay.com/sch/i.html?_nkw=${encodeURIComponent(q.trim())}`;
+
+/** eBay search for sports cards that honours the price filters and sort order. */
+function sportsLink(query, sold) {
+  const params = new URLSearchParams({ _nkw: query, _sacat: '261328' });
+  const [min, max] = [$('min').value, $('max').value];
+  if (min) params.set('_udlo', min);
+  if (max) params.set('_udhi', max);
+  if (sold) { params.set('LH_Sold', '1'); params.set('LH_Complete', '1'); }
+  // Newest sales are the best guide to value, so sold prices keep date order.
+  else if ($('sort').value !== 'name') params.set('_sop', $('sort').value === 'low' ? '15' : '16');
+  return `https://www.ebay.com/sch/i.html?${params}`;
+}
+
+/** The sports price finder: on the Sports tab, or when no game has the card. */
+function drawSports(query, other) {
+  const show = (other && !list.length) || (!game && query && !cards.length && !failed.length);
+  $('sports').hidden = !show;
+  if (!show) return false;
+  const full = `${query} ${$('grade').value}`.trim();
+  $('sports-title').textContent = query ? `“${query}” sports card prices` : 'Look up a sports card';
+  $('sports-help').textContent = query
+    ? 'Sports prices open in a new tab. Add a year and set, such as “1986 Fleer”, for a closer match.'
+    : 'Type a player in the search bar above. Add a year and set for a closer match, such as “Michael Jordan 1986 Fleer”.';
+  $('sports-links').hidden = !query;
+  $('grade-box').hidden = !query;
+  $('sports-sold').href = sportsLink(full, true);
+  $('sports-live').href = sportsLink(full, false);
+  $('sports-guide').href = `https://www.sportscardspro.com/search-products?q=${encodeURIComponent(query)}&type=prices`;
+  return true;
+}
+
 const soldLink = (q) => `${liveLink(q)}&LH_Sold=1&LH_Complete=1`;
 
 const numberOrNull = (input) => (input.value === '' ? null : Number(input.value));
@@ -227,9 +258,13 @@ function render() {
     : 'No cards found. Check the spelling or choose a different game.';
   if (query && !queryShard(query)) message = 'Type at least two letters.';
   if (failed.length) message += ` Could not load ${failed.join(' or ')}. Search again in a minute.`;
+  const sports = drawSports(query, other);
+  if (sports) message = failed.length ? `Could not load ${failed.join(' or ')}. The links below still work.`
+    : other ? '' : `No card game has a card called “${query}”. If it is a sports card, look it up here:`;
   $('count').textContent = message;
+  for (const node of document.querySelectorAll('.game-only')) node.hidden = other && !ebayReady();
 
-  $('elsewhere').hidden = !query;
+  $('elsewhere').hidden = !query || sports;
   $('live').href = liveLink(`${query} card`);
   $('ebay').href = soldLink(`${query} card`);
   $('pricecharting').href = `https://www.pricecharting.com/search-products?q=${encodeURIComponent(query)}&type=prices`;
@@ -270,12 +305,13 @@ async function start() {
 
   $('search').addEventListener('submit', (e) => { e.preventDefault(); $('heard').textContent = ''; run(); });
   $('game').addEventListener('change', () => chooseGame($('game').value === 'more' ? '' : $('game').value));
-  for (const id of ['min', 'max', 'rarity', 'set', 'sort', 'priced']) {
+  for (const id of ['min', 'max', 'rarity', 'set', 'sort', 'priced', 'grade']) {
     $(id).addEventListener('input', render);
   }
   $('clear').addEventListener('click', () => {
     for (const id of ['min', 'max', 'rarity', 'set']) $(id).value = '';
     $('priced').checked = false;
+    $('grade').value = '';
     $('sort').value = 'high';
     render();
   });

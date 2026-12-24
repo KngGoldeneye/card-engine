@@ -109,6 +109,17 @@ option { background: Canvas; color: CanvasText; }
 .rings i::before { left: -.35rem; }
 .rings i::after { right: -.35rem; }
 
+.sports { background: var(--page); border: 1px solid var(--line); border-radius: .75rem; padding: clamp(1.25rem, 4vw, 2.5rem); }
+.sports h2 { font: 800 clamp(1.5rem, 3.5vw, 2.4rem)/1.05 var(--display); margin: 0 0 .75rem; overflow-wrap: anywhere; }
+.sports p { margin: 0; max-width: 65ch; }
+.sports label { display: grid; gap: .2rem; width: 12rem; margin-top: 1.25rem; font-size: .875rem; }
+.sports select { background: var(--well); border: 1px solid var(--line); border-radius: .4rem; padding: .45rem .7rem; font-size: 1rem; height: 2.6rem; }
+.sports-links { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1rem; margin-top: 1.25rem; }
+.sports-links a { display: grid; gap: .2rem; padding: 1.1rem 1.25rem; border: 1px solid var(--line); border-radius: .4rem; background: var(--well); text-decoration: none; }
+.sports-links a:hover { border-color: var(--ink); }
+.sports-links strong { font: 800 1.1rem/1.2 var(--display); }
+.sports-links .main { background: var(--sticker); border-color: var(--sticker); color: #000; }
+
 .pocket { display: flex; flex-direction: column; width: 100%; padding: 0; border: 0; background: none; text-align: left; font-size: .8rem; line-height: 1.35; }
 .sleeve { display: block; width: 100%; padding: .3rem; border: 1px solid var(--line); border-top-width: 3px; border-radius: .2rem; background: var(--well); }
 .pocket .sleeve { transition: transform .2s ease-out; }

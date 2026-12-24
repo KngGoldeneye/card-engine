@@ -40,10 +40,10 @@
     <div class="filters" role="group" aria-label="Filters">
       <label>Lowest price <input id="min" type="number" min="0" step="any" inputmode="decimal" placeholder="$0"></label>
       <label>Highest price <input id="max" type="number" min="0" step="any" inputmode="decimal" placeholder="Any"></label>
-      <label>Rarity <select id="rarity"><option value="">Any rarity</option></select></label>
-      <label>Set <select id="set"><option value="">Any set</option></select></label>
+      <label class="game-only">Rarity <select id="rarity"><option value="">Any rarity</option></select></label>
+      <label class="game-only">Set <select id="set"><option value="">Any set</option></select></label>
       <label>Sort by <select id="sort"><option value="high">Price, high to low</option><option value="low">Price, low to high</option><option value="name">Name</option></select></label>
-      <label class="check"><input id="priced" type="checkbox"> Only cards with a price</label>
+      <label class="check game-only"><input id="priced" type="checkbox"> Only cards with a price</label>
       <button type="button" id="clear">Clear filters</button>
     </div>
 
@@ -52,6 +52,25 @@
       <span id="tabs" style="display: contents"></span>
       <select id="game" aria-label="Choose any game"></select>
     </div>
+    <section id="sports" class="sports" aria-labelledby="sports-title" hidden>
+      <h2 id="sports-title"></h2>
+      <p id="sports-help"></p>
+      <label id="grade-box">Grade
+        <select id="grade">
+          <option value="">Any</option>
+          <option value="PSA 10">PSA 10</option>
+          <option value="PSA 9">PSA 9</option>
+          <option value="PSA 8">PSA 8</option>
+          <option value="BGS">Beckett (BGS)</option>
+          <option value="SGC">SGC</option>
+        </select>
+      </label>
+      <div id="sports-links" class="sports-links">
+        <a id="sports-sold" class="main" target="_blank" rel="noopener"><strong>See sold prices</strong><span>What it really sold for, on eBay</span></a>
+        <a id="sports-live" target="_blank" rel="noopener"><strong>See cards for sale now</strong><span>Live asking prices, on eBay</span></a>
+        <a id="sports-guide" target="_blank" rel="noopener"><strong>Open the price guide</strong><span>Values by grade, on SportsCardsPro</span></a>
+      </div>
+    </section>
     <div id="spread" class="spread" hidden></div>
     <div id="turn" class="turn" hidden>
       <button type="button" id="prev">Previous page</button>
