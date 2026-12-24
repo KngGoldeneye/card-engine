@@ -30,12 +30,18 @@ jobs:
       - id: prices
         run: echo "updated=$(curl -fsS -A CardEngine/1.0 https://tcgcsv.com/last-updated.txt | tr -dc '0-9')" >> "$GITHUB_OUTPUT"
       - id: cache
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: data
           key: prices-${{ steps.prices.outputs.updated }}-${{ hashFiles('scripts/build-data.mjs', 'js/search.js') }}
       - if: steps.cache.outputs.cache-hit != 'true'
         run: npm run data
+      # Saved right away, so a failed publish does not cost another download.
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: data
+          key: ${{ steps.cache.outputs.cache-primary-key }}
       - run: mkdir _site && cp -r index.html styles.css js data _site/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
