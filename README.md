@@ -7,7 +7,22 @@ Look up trading card prices by name or by voice.
 - Voice search ("Charizard under 50 dollars") in Chrome, Edge and Safari
 - Pick any color for the site
 
-Sports and non-game cards have no free price feed, so the site links to eBay sold listings for them.
+## Live eBay prices
+
+Opening a card can show what eBay sellers are asking right now, and the Sports tab can search eBay for
+sports and other cards. This needs a small Cloudflare Worker (in `worker/`) to keep the eBay keys private.
+Until it is set up, the site links to eBay instead.
+
+1. Join the [eBay Developers Program](https://developer.ebay.com/signin?tab=register).
+2. Create a **Production** keyset. eBay asks about account deletion notices: turn on
+   **Not persisting eBay data**. This project stores none.
+3. Deploy the worker and paste the App ID and Cert ID when Cloudflare asks:
+
+   [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/KngGoldeneye/card-engine/tree/main/worker)
+4. Put the worker's address in `js/config.js`.
+
+Never put the eBay keys in this repository. If the site moves to another address, update `ALLOWED_ORIGINS`
+in `worker/wrangler.toml`.
 
 ## Publish it
 

@@ -1,0 +1,13 @@
+{
+  "name": "card-engine-ebay",
+  "private": true,
+  "type": "module",
+  "scripts": { "deploy": "wrangler deploy", "dev": "wrangler dev" },
+  "devDependencies": { "wrangler": "^4.36.0" },
+  "cloudflare": {
+    "bindings": {
+      "EBAY_CLIENT_ID": { "description": "eBay **App ID (Client ID)** from your Production keyset" },
+      "EBAY_CLIENT_SECRET": { "description": "eBay **Cert ID (Client Secret)** from your Production keyset" }
+    }
+  }
+}

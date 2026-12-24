@@ -1,4 +1,5 @@
 import { matches, queryShard } from './search.js';
+import { ebayReady, sportsCards } from './ebay.js';
 
 const cache = new Map();
 
@@ -62,6 +63,7 @@ export async function search(query, game, names) {
   const jobs = [];
   if (game !== 'magic' && game !== 'other') jobs.push(['the daily price snapshot', snapshot(query, game, names)]);
   if (game === 'magic' || !game) jobs.push(['Magic prices', magic(query)]);
+  if (game === 'other' && ebayReady()) jobs.push(['live eBay listings', sportsCards(query)]);
   const settled = await Promise.allSettled(jobs.map((j) => j[1]));
   return {
     cards: settled.flatMap((s) => (s.status === 'fulfilled' ? s.value : [])),

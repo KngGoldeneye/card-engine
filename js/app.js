@@ -1,5 +1,6 @@
 import { applyFilters, sortCards, bestPrice, queryShard } from './search.js';
 import { search, loadGames } from './sources.js';
+import { ebayReady, liveListings, listingQuery, relevant, summarize, total } from './ebay.js';
 import { setupTheme } from './theme.js';
 import { setupVoice } from './voice.js';
 
@@ -126,29 +127,66 @@ function pocket(card) {
     el('span', { className: 'sleeve' }, picture(card, card.image)),
     sticker(price),
     el('strong', { textContent: card.name }),
-    el('span', { className: 'meta', textContent: `${card.gameName}, ${card.set}` }),
+    el('span', { className: 'meta', textContent: [card.gameName, card.set].filter(Boolean).join(', ') }),
     el('span', { className: 'meta', textContent: [card.number && `#${card.number}`, card.rarity].filter(Boolean).join(' ') }),
   );
   button.addEventListener('click', () => openCard(card));
   return el('li', {}, button);
 }
 
+/** Fill the details window with what eBay sellers are asking right now. */
+async function showLive(card, box) {
+  box.replaceChildren(el('h3', { textContent: 'On eBay right now' }), el('p', { textContent: 'Checking eBay…' }));
+  let found;
+  try {
+    found = await liveListings(listingQuery(card), 'game');
+  } catch {
+    box.lastChild.textContent = 'Could not reach eBay. Close this card and open it again to retry.';
+    return;
+  }
+  const items = relevant(found.items, card);
+  if (!items.length) {
+    box.lastChild.textContent = 'No matching listings on eBay right now.';
+    return;
+  }
+  const groups = [['Ungraded', items.filter((i) => !i.graded)], ['Graded', items.filter((i) => i.graded)]];
+  const rows = groups.map(([label, group]) => [label, summarize(group)]).filter(([, s]) => s).map(([label, s]) =>
+    el('tr', {}, el('th', { scope: 'row', textContent: `${label} (${s.count})` }), el('td', { textContent: usd.format(s.low) }), el('td', { textContent: usd.format(s.middle) })));
+  const cheapest = [...items].sort((a, b) => total(a) - total(b)).slice(0, 5).map((i) => el('li', {},
+    el('a', { href: i.url, target: '_blank', rel: 'noopener', textContent: i.title }),
+    el('span', { textContent: `${usd.format(i.price)}${i.shipping === null ? ', shipping not shown' : i.shipping ? ` + ${usd.format(i.shipping)} shipping` : ', free shipping'}` })));
+  box.replaceChildren(
+    el('h3', { textContent: 'On eBay right now' }),
+    el('table', {},
+      el('thead', {}, el('tr', {}, el('th', { scope: 'col', textContent: 'Listings' }), el('th', { scope: 'col', textContent: 'Lowest' }), el('th', { scope: 'col', textContent: 'Typical' }))),
+      el('tbody', {}, ...rows)),
+    el('ul', { className: 'listings' }, ...cheapest),
+    el('p', { className: 'note', textContent: `Buy It Now asking prices at ${new Date(found.asOf).toLocaleTimeString(undefined, { timeStyle: 'short' })}, not sale prices.` }),
+  );
+}
+
 function openCard(card) {
+  const live = card.source !== 'eBay' && ebayReady() ? el('section', { className: 'live' }) : null;
+  const shipping = card.shipping == null ? null
+    : el('p', { textContent: card.shipping ? `Shipping: ${usd.format(card.shipping)}` : 'Free shipping' });
   const rows = card.prices.map(([finish, value]) =>
     el('tr', {}, el('th', { scope: 'row', textContent: finish }), el('td', { textContent: usd.format(value) })));
   $('detail-body').replaceChildren(
     picture(card, card.large),
     el('div', {},
       el('h2', { textContent: card.name }),
-      el('p', { textContent: `${card.gameName}, ${card.set}` }),
+      el('p', { textContent: [card.gameName, card.set].filter(Boolean).join(', ') }),
       el('p', { textContent: [card.number && `#${card.number}`, card.rarity].filter(Boolean).join(' ') }),
       rows.length ? el('table', {}, el('tbody', {}, ...rows)) : el('p', { textContent: 'No market price yet.' }),
+      shipping,
+      live,
       el('p', {}, el('a', { href: card.url, target: '_blank', rel: 'noopener', textContent: `View on ${card.source}` })),
       el('p', {}, el('a', { href: liveLink(`${card.name} ${card.set} ${card.number ?? ''}`), target: '_blank', rel: 'noopener', textContent: 'See live eBay listings' })),
       el('p', {}, el('a', { href: soldLink(`${card.name} ${card.set} ${card.number ?? ''}`), target: '_blank', rel: 'noopener', textContent: 'See sold prices on eBay' })),
     ),
   );
   $('detail').showModal();
+  if (live) showLive(card, live);
 }
 
 const liveLink = (q) => `https://www.ebay.com/sch/i.html?_nkw=${encodeURIComponent(q.trim())}`;
@@ -177,9 +215,13 @@ function render() {
   const other = game === 'other';
   let message = `${list.length.toLocaleString()} ${list.length === 1 ? 'card' : 'cards'}`;
   if (!query) message = `Most valuable right now: ${message}`;
-  if (other) message = query
+  if (other && ebayReady() && query && list.length) message = `${message} for sale on eBay right now. These are asking prices, not sale prices.`;
+  else if (other && ebayReady() && query && !failed.length) message = cards.length
+    ? 'No listings fit these filters. Clear a filter to see more.'
+    : 'No listings on eBay right now. Try fewer words.';
+  else if (other) message = query && !ebayReady()
     ? 'Sports and non-game cards have no free price feed. Use the sold listings below.'
-    : 'Type a player, year and set to look up sold prices.';
+    : query ? '' : 'Type a player, year and set to look up prices.';
   else if (!list.length) message = cards.length
     ? 'No cards fit these filters. Clear a filter to see more.'
     : 'No cards found. Check the spelling or choose a different game.';
