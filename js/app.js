@@ -4,12 +4,16 @@ import { setupTheme } from './theme.js';
 import { setupVoice } from './voice.js';
 
 const $ = (id) => document.getElementById(id);
-const PAGE = 36;
+const POCKETS = 9;
+const SPREAD = POCKETS * 2;
+const TABS = [['', 'All games'], ['3', 'Pokémon'], ['magic', 'Magic'], ['2', 'Yu-Gi-Oh!'], ['68', 'One Piece'], ['71', 'Lorcana'], ['other', 'Sports']];
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 const names = new Map();
 let cards = [];
 let failed = [];
-let shown = PAGE;
+let game = '';
+let page = 0;
+let list = [];
 let latest = 0;
 
 function el(tag, props = {}, ...children) {
@@ -28,11 +32,99 @@ const picture = (card, src) => {
   return frame;
 };
 
+const sticker = (price) => el('span', {
+  className: price === null ? 'sticker none' : 'sticker',
+  textContent: price === null ? 'No price' : usd.format(price),
+});
+
+const emptyPocket = () => {
+  const li = el('li', { className: 'empty' }, el('span', { className: 'sleeve' }, el('span', { className: 'art' })));
+  li.setAttribute('aria-hidden', 'true');
+  return li;
+};
+
+function sheet(cardsOnPage) {
+  const empties = Array.from({ length: POCKETS - cardsOnPage.length }, emptyPocket);
+  return el('ul', { className: cardsOnPage.length ? 'sheet' : 'sheet blank' }, ...cardsOnPage.map(pocket), ...empties);
+}
+
+/** Lay out the current two pages; direction animates a page turn. */
+function drawSpread(direction = '') {
+  const first = page * SPREAD;
+  const rings = el('span', { className: 'rings' }, el('i'), el('i'), el('i'));
+  const spread = $('spread');
+  spread.className = `spread ${direction}`;
+  spread.replaceChildren(
+    sheet(list.slice(first, first + POCKETS)), sheet(list.slice(first + POCKETS, first + SPREAD)), rings);
+  spread.hidden = !list.length;
+  const last = Math.max(0, Math.ceil(list.length / SPREAD) - 1);
+  $('turn').hidden = last === 0;
+  $('prev').disabled = page === 0;
+  $('next').disabled = page === last;
+  $('where').textContent = `Cards ${first + 1} to ${Math.min(first + SPREAD, list.length)} of ${list.length.toLocaleString()}`;
+}
+
+function turnPage(step) {
+  page += step;
+  drawSpread(step > 0 ? 'next' : 'back');
+  document.querySelector('.tabs').scrollIntoView({ block: 'start' });
+}
+
+/** Put the first card that has a picture into the holder beside the search. */
+function fillHolder() {
+  const holder = $('holder');
+  const card = list.find((c) => c.image && bestPrice(c) !== null && !c.noImage);
+  holder.hidden = !card;
+  if (!card || holder.card === card) return;
+  holder.card = card;
+  const art = picture(card, card.large);
+  art.querySelector('img').addEventListener('error', () => { card.noImage = true; if (holder.card === card) fillHolder(); });
+  holder.replaceChildren(el('span', { className: 'shell' }, art), sticker(bestPrice(card)));
+  holder.setAttribute('aria-label', `${card.name}, ${usd.format(bestPrice(card))}. See prices`);
+}
+
+function setupHolder() {
+  const holder = $('holder');
+  holder.addEventListener('click', () => openCard(holder.card));
+  holder.addEventListener('pointermove', (e) => {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const box = holder.getBoundingClientRect();
+    const x = (e.clientX - box.left) / box.width;
+    const y = (e.clientY - box.top) / box.height;
+    holder.style.setProperty('--ry', `${(x - 0.5) * 28}deg`);
+    holder.style.setProperty('--rx', `${(0.5 - y) * 20}deg`);
+    holder.style.setProperty('--foil', `${x * 100}%`);
+  });
+  holder.addEventListener('pointerleave', () => {
+    holder.style.setProperty('--ry', '0deg');
+    holder.style.setProperty('--rx', '0deg');
+  });
+}
+
+function chooseGame(id) {
+  game = id;
+  $('rarity').value = '';
+  $('set').value = '';
+  run();
+}
+
+function markTab() {
+  let found = false;
+  for (const b of $('tabs').children) {
+    const on = b.dataset.game === game;
+    found ||= on;
+    b.className = on ? 'on' : '';
+    b.setAttribute('aria-pressed', String(on));
+  }
+  $('game').className = found ? '' : 'on';
+  $('game').value = found ? 'more' : game;
+}
+
 function pocket(card) {
   const price = bestPrice(card);
   const button = el('button', { type: 'button', className: 'pocket' },
-    picture(card, card.image),
-    el('span', { className: price === null ? 'sticker none' : 'sticker', textContent: price === null ? 'No price' : usd.format(price) }),
+    el('span', { className: 'sleeve' }, picture(card, card.image)),
+    sticker(price),
     el('strong', { textContent: card.name }),
     el('span', { className: 'meta', textContent: `${card.gameName}, ${card.set}` }),
     el('span', { className: 'meta', textContent: [card.number && `#${card.number}`, card.rarity].filter(Boolean).join(' ') }),
@@ -70,16 +162,17 @@ function fillOptions(select, values, all) {
 }
 
 function render() {
-  const list = sortCards(applyFilters(cards, {
+  page = 0;
+  list = sortCards(applyFilters(cards, {
     min: numberOrNull($('min')), max: numberOrNull($('max')),
     rarity: $('rarity').value, set: $('set').value, pricedOnly: $('priced').checked,
   }), $('sort').value);
 
-  $('results').replaceChildren(...list.slice(0, shown).map(pocket));
-  $('more').hidden = list.length <= shown;
+  drawSpread();
+  fillHolder();
 
   const query = $('query').value.trim();
-  const other = $('game').value === 'other';
+  const other = game === 'other';
   let message = `${list.length.toLocaleString()} ${list.length === 1 ? 'card' : 'cards'}`;
   if (!query) message = `Most valuable right now: ${message}`;
   if (other) message = query
@@ -100,25 +193,24 @@ function render() {
 async function run() {
   const ticket = ++latest;
   const query = $('query').value.trim();
-  const game = $('game').value;
   const params = new URLSearchParams();
   if (query) params.set('q', query);
   if (game) params.set('game', game);
   history.replaceState(null, '', params.size ? `?${params}` : location.pathname);
 
+  markTab();
   $('count').textContent = 'Searching…';
   const found = await search(query, game, names);
   if (ticket !== latest) return; // a newer search has started
   ({ cards, failed } = found);
-  shown = PAGE;
   fillOptions($('rarity'), cards.map((c) => c.rarity), 'Any rarity');
   fillOptions($('set'), cards.map((c) => c.set), 'Any set');
   render();
 }
 
-function heard({ query, game, min, max, sort }) {
+function heard({ query, game: spokenGame, min, max, sort }) {
   $('query').value = query;
-  if (game !== null && [...$('game').options].some((o) => o.value === game)) $('game').value = game;
+  if (spokenGame !== null && (spokenGame === 'other' || spokenGame === 'magic' || names.has(Number(spokenGame)))) game = spokenGame;
   $('min').value = min ?? '';
   $('max').value = max ?? '';
   if (sort) $('sort').value = sort;
@@ -132,9 +224,9 @@ async function start() {
   setupVoice($('mic'), $('heard'), heard);
 
   $('search').addEventListener('submit', (e) => { e.preventDefault(); $('heard').textContent = ''; run(); });
-  $('game').addEventListener('change', () => { $('rarity').value = ''; $('set').value = ''; run(); });
+  $('game').addEventListener('change', () => chooseGame($('game').value === 'more' ? '' : $('game').value));
   for (const id of ['min', 'max', 'rarity', 'set', 'sort', 'priced']) {
-    $(id).addEventListener('input', () => { shown = PAGE; render(); });
+    $(id).addEventListener('input', render);
   }
   $('clear').addEventListener('click', () => {
     for (const id of ['min', 'max', 'rarity', 'set']) $(id).value = '';
@@ -142,7 +234,9 @@ async function start() {
     $('sort').value = 'high';
     render();
   });
-  $('more').addEventListener('click', () => { shown += PAGE; render(); });
+  $('prev').addEventListener('click', () => turnPage(-1));
+  $('next').addEventListener('click', () => turnPage(1));
+  setupHolder();
   $('close').addEventListener('click', () => $('detail').close());
   $('detail').addEventListener('click', (e) => { if (e.target === $('detail')) $('detail').close(); });
 
@@ -152,14 +246,23 @@ async function start() {
     games = data?.games ?? [];
     if (data?.updated) $('updated').textContent = `Snapshot prices updated ${new Date(data.updated).toLocaleDateString()}.`;
   } catch { /* the search reports the failure */ }
-  for (const [id, name] of games) names.set(id, name);
+  const tabNames = new Map(TABS);
+  for (const [id, name] of games) names.set(id, tabNames.get(String(id)) ?? name);
   const options = [['', 'All games'], ['magic', 'Magic: The Gathering'],
     ...games.map(([id, name]) => [String(id), name]), ['other', 'Sports and other cards']];
-  $('game').replaceChildren(...options.map(([value, textContent]) => el('option', { value, textContent })));
+  const more = options.filter(([id]) => !tabNames.has(id));
+  $('game').replaceChildren(...[['more', 'More games'], ...more].map(([value, textContent]) => el('option', { value, textContent })));
+
+  $('tabs').replaceChildren(...TABS.filter(([id]) => options.some(([v]) => v === id)).map(([id, textContent]) => {
+    const b = el('button', { type: 'button', textContent });
+    b.dataset.game = id;
+    b.addEventListener('click', () => chooseGame(id));
+    return b;
+  }));
 
   const params = new URLSearchParams(location.search);
   $('query').value = params.get('q') ?? '';
-  if (options.some(([v]) => v === params.get('game'))) $('game').value = params.get('game');
+  if (options.some(([v]) => v === params.get('game'))) game = params.get('game');
   run();
 }
 

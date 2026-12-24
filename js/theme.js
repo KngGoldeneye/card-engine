@@ -1,7 +1,7 @@
 // The visitor picks one color; everything else is derived from it.
 
 export const SWATCHES = [
-  ['Binder blue', '#22345c'], ['Felt green', '#1f4d3f'], ['Plum', '#4b2a55'],
+  ['Playmat green', '#17493c'], ['Binder blue', '#22345c'], ['Plum', '#4b2a55'],
   ['Cherry', '#8c1f35'], ['Black', '#16161a'], ['Paper', '#f4f5f7'],
   ['Sky', '#bfe0f5'], ['Bubblegum', '#f7c6d9'],
 ];
