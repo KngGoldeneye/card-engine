@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { shardKeys, queryShard, matches, applyFilters, sortCards, bestPrice } from '../js/search.js';
-import { plainQuery } from '../js/ebay.js';
+import { plainQuery, sportsLink } from '../js/ebay.js';
 import { parseSpeech } from '../js/voice.js';
 import { inkFor } from '../js/theme.js';
 
@@ -28,7 +28,7 @@ test('price filters drop unpriced cards, sorting puts them last', () => {
 });
 
 test('spoken searches become filters', () => {
-  assert.deepEqual(parseSpeech('Show me Charizard under 50 dollars.'), { query: 'charizard', game: null, min: null, max: 50, sort: null });
+  assert.deepEqual(parseSpeech('Show me Charizard under 50 dollars.'), { query: 'charizard', game: null, min: null, max: 50, sort: null, sport: null });
   assert.equal(parseSpeech('how much is Black Lotus').query, 'black lotus');
   assert.equal(parseSpeech('find Luffy in One Piece').game, '68');
   assert.equal(parseSpeech('most expensive Pokemon cards').game, '3');
@@ -48,4 +48,13 @@ test('text colour follows the background', () => {
 test('brackets do not reach eBay', () => {
   assert.equal(plainQuery('Cooper Flagg (Ultraviolet)'), 'Cooper Flagg Ultraviolet');
   assert.equal(plainQuery('Macklin Celebrini, "Young Guns"'), 'Macklin Celebrini Young Guns');
+});
+
+test('sports can be spoken and filtered', () => {
+  const said = parseSpeech('show me Macklin Celebrini hockey cards');
+  assert.deepEqual([said.query, said.game, said.sport], ['macklin celebrini', 'other', 'hockey']);
+  const link = (o) => new URL(sportsLink({ query: 'Macklin Celebrini', sort: 'high', sold: true, ...o })).searchParams;
+  assert.equal(link({ sport: 'hockey' }).get('Sport'), 'Ice Hockey');
+  assert.equal(link({ sport: '' }).get('Sport'), null);
+  assert.equal(link({ sport: 'mma', grade: 'PSA 10' }).get('_nkw'), 'Macklin Celebrini PSA 10 (UFC,MMA)');
 });

@@ -1,6 +1,6 @@
 import { applyFilters, sortCards, bestPrice, queryShard } from './search.js';
 import { search, loadGames } from './sources.js';
-import { ebayReady, liveListings, listingQuery, relevant, summarize, total, plainQuery } from './ebay.js';
+import { ebayReady, liveListings, listingQuery, relevant, summarize, total, plainQuery, sportsLink } from './ebay.js';
 import { setupTheme } from './theme.js';
 import { setupVoice } from './voice.js';
 
@@ -191,33 +191,25 @@ function openCard(card) {
 
 const liveLink = (q) => `https://www.ebay.com/sch/i.html?_nkw=${encodeURIComponent(plainQuery(q))}`;
 
-/** eBay search for sports cards that honours the price filters and sort order. */
-function sportsLink(query, sold) {
-  const params = new URLSearchParams({ _nkw: plainQuery(query), _sacat: '261328' });
-  const [min, max] = [$('min').value, $('max').value];
-  if (min) params.set('_udlo', min);
-  if (max) params.set('_udhi', max);
-  if (sold) { params.set('LH_Sold', '1'); params.set('LH_Complete', '1'); }
-  // Newest sales are the best guide to value, so sold prices keep date order.
-  else if ($('sort').value !== 'name') params.set('_sop', $('sort').value === 'low' ? '15' : '16');
-  return `https://www.ebay.com/sch/i.html?${params}`;
-}
-
 /** The sports price finder: on the Sports tab, or when no game has the card. */
 function drawSports(query, other) {
   const show = (other && !list.length) || (!game && query && !cards.length && !failed.length);
   $('sports').hidden = !show;
   if (!show) return false;
-  const full = `${query} ${$('grade').value}`.trim();
-  $('sports-title').textContent = query ? `“${query}” sports card prices` : 'Look up a sports card';
+  const sport = $('sport').value;
+  const sportName = sport && $('sport').selectedOptions[0].textContent;
+  const ready = Boolean(query || sport);
+  $('sports-title').textContent = query ? `“${query}” ${sportName ? sportName.replace(/^[A-Z](?=[a-z])/, (l) => l.toLowerCase()) : 'sports'} card prices`
+    : sport ? `${sportName} card prices` : 'Look up a sports card';
   $('sports-help').textContent = query
     ? 'Sports prices open in a new tab. Add a year and set, such as “1986 Fleer”, for a closer match.'
     : 'Type a player in the search bar above. Add a year and set for a closer match, such as “Michael Jordan 1986 Fleer”.';
-  $('sports-links').hidden = !query;
-  $('grade-box').hidden = !query;
-  $('sports-sold').href = sportsLink(full, true);
-  $('sports-live').href = sportsLink(full, false);
-  $('sports-guide').href = `https://www.sportscardspro.com/search-products?q=${encodeURIComponent(plainQuery(query))}&type=prices`;
+  $('sports-links').hidden = !ready;
+  $('grade-box').hidden = !ready;
+  const options = { query, sport, grade: $('grade').value, min: $('min').value, max: $('max').value, sort: $('sort').value };
+  $('sports-sold').href = sportsLink({ ...options, sold: true });
+  $('sports-live').href = sportsLink({ ...options, sold: false });
+  $('sports-guide').href = `https://www.sportscardspro.com/search-products?q=${encodeURIComponent(`${plainQuery(query)} ${sport === 'mma' ? 'ufc' : sport}`.trim())}&type=prices`;
   return true;
 }
 
@@ -288,7 +280,8 @@ async function run() {
   render();
 }
 
-function heard({ query, game: spokenGame, min, max, sort }) {
+function heard({ query, game: spokenGame, min, max, sort, sport }) {
+  $('sport').value = sport ?? '';
   $('query').value = query;
   if (spokenGame !== null && (spokenGame === 'other' || spokenGame === 'magic' || names.has(Number(spokenGame)))) game = spokenGame;
   $('min').value = min ?? '';
@@ -305,13 +298,14 @@ async function start() {
 
   $('search').addEventListener('submit', (e) => { e.preventDefault(); $('heard').textContent = ''; run(); });
   $('game').addEventListener('change', () => chooseGame($('game').value === 'more' ? '' : $('game').value));
-  for (const id of ['min', 'max', 'rarity', 'set', 'sort', 'priced', 'grade']) {
+  for (const id of ['min', 'max', 'rarity', 'set', 'sort', 'priced', 'grade', 'sport']) {
     $(id).addEventListener('input', render);
   }
   $('clear').addEventListener('click', () => {
     for (const id of ['min', 'max', 'rarity', 'set']) $(id).value = '';
     $('priced').checked = false;
     $('grade').value = '';
+    $('sport').value = '';
     $('sort').value = 'high';
     render();
   });

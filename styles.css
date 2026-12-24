@@ -112,7 +112,8 @@ option { background: Canvas; color: CanvasText; }
 .sports { background: var(--page); border: 1px solid var(--line); border-radius: .75rem; padding: clamp(1.25rem, 4vw, 2.5rem); }
 .sports h2 { font: 800 clamp(1.5rem, 3.5vw, 2.4rem)/1.05 var(--display); margin: 0 0 .75rem; overflow-wrap: anywhere; }
 .sports p { margin: 0; max-width: 65ch; }
-.sports label { display: grid; gap: .2rem; width: 12rem; margin-top: 1.25rem; font-size: .875rem; }
+.sports-options { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.25rem; }
+.sports label { display: grid; gap: .2rem; width: 12rem; font-size: .875rem; }
 .sports select { background: var(--well); border: 1px solid var(--line); border-radius: .4rem; padding: .45rem .7rem; font-size: 1rem; height: 2.6rem; }
 .sports-links { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1rem; margin-top: 1.25rem; }
 .sports-links a { display: grid; gap: .2rem; padding: 1.1rem 1.25rem; border: 1px solid var(--line); border-radius: .4rem; background: var(--well); text-decoration: none; }

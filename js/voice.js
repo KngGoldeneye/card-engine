@@ -10,12 +10,12 @@ const GAMES = [
   ['63', /digimon/],
   ['62', /flesh (?:and|&) blood/],
   ['79', /star wars unlimited/],
-  ['other', /sports?|baseball|basketball|football|hockey|soccer/],
+  ['other', /sports?|baseball|basketball|football|hockey|soccer|wrestling|mma|ufc|boxing|golf|tennis|racing/],
 ];
 
 export function parseSpeech(sentence) {
   let text = ` ${sentence.toLowerCase().replace(/[.?!,]+(\s|$)/g, ' ')} `;
-  const result = { query: '', game: null, min: null, max: null, sort: null };
+  const result = { query: '', game: null, min: null, max: null, sort: null, sport: null };
   const take = (re, fn) => {
     const m = text.match(re);
     if (m) { fn(m); text = text.replace(m[0], ' '); }
@@ -33,7 +33,14 @@ export function parseSpeech(sentence) {
   // "Magic Cylinder" stay card names.
   for (const [id, re] of GAMES) {
     const forms = new RegExp(`\\b(?:(?:in|from) (?:${re.source})(?: cards?)?|(?:${re.source}) cards?)\\b|^\\s*(?:${re.source})\\s+`);
-    if (forms.test(text)) { take(forms, () => { result.game = id; }); break; }
+    if (forms.test(text)) { 
+      take(forms, (m) => {
+        result.game = id;
+        const sport = id === 'other' && m[0].match(/baseball|basketball|football|hockey|soccer|wrestling|mma|ufc|boxing|golf|tennis|racing/);
+        if (sport) result.sport = sport[0] === 'ufc' ? 'mma' : sport[0];
+      });
+      break;
+    }
   }
 
   text = text

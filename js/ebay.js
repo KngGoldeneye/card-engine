@@ -5,6 +5,25 @@ import { words } from './search.js';
 /** eBay reads brackets, quotes and commas as search commands, so drop them. */
 export const plainQuery = (s) => s.replace(/[()[\]{}"“”,*]/g, ' ').replace(/\s+/g, ' ').trim();
 
+// How eBay's own Sport filter names each sport.
+const EBAY_SPORT = {
+  basketball: 'Basketball', baseball: 'Baseball', football: 'Football', hockey: 'Ice Hockey', soccer: 'Soccer',
+  wrestling: 'Wrestling', boxing: 'Boxing', golf: 'Golf', tennis: 'Tennis', racing: 'Auto Racing',
+};
+
+/** eBay search for sports cards that honours the sport, price filters and sort order. */
+export function sportsLink({ query, sport, grade, min, max, sort, sold }) {
+  const words = [plainQuery(query), grade, sport === 'mma' ? '(UFC,MMA)' : ''].filter(Boolean).join(' ');
+  const params = new URLSearchParams({ _nkw: words, _sacat: '261328' });
+  if (EBAY_SPORT[sport]) { params.set('_dcat', '261328'); params.set('Sport', EBAY_SPORT[sport]); }
+  if (min) params.set('_udlo', min);
+  if (max) params.set('_udhi', max);
+  if (sold) { params.set('LH_Sold', '1'); params.set('LH_Complete', '1'); }
+  // Newest sales are the best guide to value, so sold prices keep date order.
+  else if (sort !== 'name') params.set('_sop', sort === 'low' ? '15' : '16');
+  return `https://www.ebay.com/sch/i.html?${params}`;
+}
+
 export const ebayReady = (api = EBAY_API) => Boolean(api);
 
 const JUNK = /\b(proxy|custom|replica|reprint|digital|lot of|bundle|you pick|choose your|pick your|empty|sticker|code card)\b/i;
