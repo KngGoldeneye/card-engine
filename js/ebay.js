@@ -1,6 +1,9 @@
 // Current eBay listings: what sellers are asking right now.
 import { EBAY_API } from './config.js';
-import { words, plainQuery } from './search.js';
+import { words } from './search.js';
+
+/** eBay reads brackets, quotes and commas as search commands, so drop them. */
+export const plainQuery = (s) => s.replace(/[()[\]{}"“”,*]/g, ' ').replace(/\s+/g, ' ').trim();
 
 export const ebayReady = (api = EBAY_API) => Boolean(api);
 

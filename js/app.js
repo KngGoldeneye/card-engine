@@ -1,6 +1,6 @@
-import { applyFilters, sortCards, bestPrice, queryShard, plainQuery } from './search.js';
+import { applyFilters, sortCards, bestPrice, queryShard } from './search.js';
 import { search, loadGames } from './sources.js';
-import { ebayReady, liveListings, listingQuery, relevant, summarize, total } from './ebay.js';
+import { ebayReady, liveListings, listingQuery, relevant, summarize, total, plainQuery } from './ebay.js';
 import { setupTheme } from './theme.js';
 import { setupVoice } from './voice.js';
 

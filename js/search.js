@@ -26,9 +26,6 @@ export function matches(name, query) {
   return words(query).every((q) => STOP.has(q) || have.some((w) => w.startsWith(q)));
 }
 
-/** eBay reads brackets, quotes and commas as search commands, so drop them. */
-export const plainQuery = (s) => s.replace(/[()[\]{}"“”,*]/g, ' ').replace(/\s+/g, ' ').trim();
-
 export function bestPrice(card) {
   const values = card.prices.map((p) => p[1]).filter((n) => n > 0);
   return values.length ? Math.max(...values) : null;

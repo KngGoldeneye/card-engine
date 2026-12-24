@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { shardKeys, queryShard, matches, applyFilters, sortCards, bestPrice, plainQuery } from '../js/search.js';
+import { shardKeys, queryShard, matches, applyFilters, sortCards, bestPrice } from '../js/search.js';
+import { plainQuery } from '../js/ebay.js';
 import { parseSpeech } from '../js/voice.js';
 import { inkFor } from '../js/theme.js';
 
