@@ -1,0 +1,45 @@
+name: Publish Card Engine
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 21 * * *" # daily, after TCGCSV refreshes
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
+      # TCGCSV updates once a day and asks for one sync a day, so pushes on the
+      # same day reuse the snapshot instead of downloading it again.
+      - id: prices
+        run: echo "updated=$(curl -fsS -A CardEngine/1.0 https://tcgcsv.com/last-updated.txt | tr -dc '0-9')" >> "$GITHUB_OUTPUT"
+      - id: cache
+        uses: actions/cache@v4
+        with:
+          path: data
+          key: prices-${{ steps.prices.outputs.updated }}-${{ hashFiles('scripts/build-data.mjs', 'js/search.js') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: npm run data
+      - run: mkdir _site && cp -r index.html styles.css js data _site/
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deploy
+        uses: actions/deploy-pages@v4
