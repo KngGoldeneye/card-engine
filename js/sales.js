@@ -96,15 +96,16 @@ export function loadSets() {
 }
 
 /** The first search for a popular player can time out, and then work a moment later. */
-export async function askHelper(query, pause = 1500) {
-  const ask = () => fetch(`${SPORTS_API}/sales?${new URLSearchParams({ q: query.slice(0, 100) })}`).catch(() => null);
+export async function askHelper(query, pause = 1500, kind = 'sales') {
+  const ask = () => fetch(`${SPORTS_API}/${kind}?${new URLSearchParams({ q: query.slice(0, 100) })}`).catch(() => null);
   let res = await ask();
   if (!res || res.status >= 500) {
     await new Promise((r) => setTimeout(r, pause));
     res = await ask();
   }
   if (!res?.ok) throw Object.assign(new Error(`sports helper answered ${res?.status}`), { limited: res?.status === 429 });
-  return (await res.json()).sales;
+  const body = await res.json();
+  return kind === 'sales' ? body.sales : body;
 }
 
 /** Search for this one card, which reaches further back than a search for the player. */
@@ -121,4 +122,33 @@ export async function sportsCards(query) {
   if (q.length < 3) return [];
   const [sales, sets] = await Promise.all([askHelper(q), loadSets().catch(() => ({}))]);
   return addSports(cardsFromSales(sales, q), q, sets);
+}
+
+const plainName = (card) => card.name.replace(/[([][^)\]]*[)\]]/g, ' ').replace(/\s-\s+[\w/-]*\d[\w/-]*\s*$/, ' ');
+const bare = (w) => w.replace(/^0+(?=\d)/, '');
+
+/** "Charizard - 4/102 (Holo)" becomes "Charizard 4/102 Pokémon". */
+export const listingQuery = (card) => card.wanted
+  ?? plainQuery([plainName(card), card.number || card.set, card.gameName].join(' ')).slice(0, 100);
+
+/** Keep only listings that are this card, and split Buy It Now from auctions. */
+export function sortListings(listings, card) {
+  const name = words(plainName(card)).map(bare);
+  const number = words((card.number ?? '').split('/')[0]).map(bare);
+  const fits = listings.filter((l) => {
+    if (JUNK.test(l.title)) return false;
+    if (card.key) return saleKey(l) === card.key;
+    const title = words(l.title).map(bare);
+    return [...name, ...number].every((w) => title.includes(w));
+  }).map((l) => ({ ...l, url: safe(l.url), grade: gradeOf(l) }));
+  const buy = fits.filter((l) => !l.auction).sort((a, b) => a.price - b.price);
+  const groups = [['Ungraded', buy.filter((l) => l.grade === 'Ungraded')], ['Graded', buy.filter((l) => l.grade !== 'Ungraded')]]
+    .filter(([, g]) => g.length)
+    .map(([label, g]) => ({ label: card.key ? card.rarity : label, count: g.length, low: g[0].price, middle: middle(g.map((l) => l.price)) }));
+  return { buy, groups, auctions: fits.filter((l) => l.auction).sort((a, b) => (a.date ?? '9').localeCompare(b.date ?? '9')) };
+}
+
+export async function forSale(card) {
+  const { sales, asOf } = await askHelper(listingQuery(card), 1500, 'listings');
+  return { asOf, ...sortListings(sales, card) };
 }

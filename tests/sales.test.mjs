@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../worker/src/index.js';
 import { addSports } from '../js/sport-of.js';
-import { askHelper, cardsFromSales, gradeOf, saleKey } from '../js/sales.js';
+import { askHelper, cardsFromSales, gradeOf, listingQuery, saleKey, sortListings } from '../js/sales.js';
 
 const SITE = 'https://knggoldeneye.github.io';
 const env = { ALLOWED_ORIGINS: SITE, CARDSIGHT_API_KEY: 'secret-key' };
@@ -88,4 +88,24 @@ test('a failed search is tried again, a used-up allowance is not', async () => {
   assert.equal(calls(), 1);
   answers(502, null);
   await assert.rejects(askHelper('x', 0));
+});
+
+test('worker asks for current eBay listings', async () => {
+  const calls = fake(200, { results: [{ title: 'Charizard 4/102', price: 300, listing_type: 'fixed', source: 'ebay', url: 'https://x' }] });
+  const body = await (await ask('/listings?q=charizard')).json();
+  assert.match(calls[0].url, /marketplace\/search\?q=charizard&source=ebay/);
+  assert.equal(body.sales[0].auction, false);
+  assert.ok(body.asOf);
+  assert.equal((await ask('/constructor?q=charizard')).status, 404);
+});
+
+test('listings are matched to the card and split by kind', () => {
+  const card = { name: 'Charizard - 004/102 (Holo)', number: '004/102', set: 'Base Set', gameName: 'Pokémon' };
+  assert.equal(listingQuery(card), 'Charizard 004/102 Pokémon');
+  const l = (title, price, auction = false) => ({ title, price, auction, grade: null, date: null, url: 'https://e' });
+  const { buy, groups, auctions } = sortListings([l('Charizard 4/102 Base Set', 300), l('Charizard 4/102 LP', 200), l('Charizard 4/102 PSA 9', 2000),
+    l('Charizard 11/108', 5), l('Charizard 4/102 proxy', 2), l('Charizard 4/102', 50, true)], card);
+  assert.deepEqual(buy.map((x) => x.price), [200, 300, 2000]);
+  assert.deepEqual(groups.map((g) => [g.label, g.count, g.low, g.middle]), [['Ungraded', 2, 200, 250], ['Graded', 1, 2000, 2000]]);
+  assert.equal(auctions.length, 1);
 });

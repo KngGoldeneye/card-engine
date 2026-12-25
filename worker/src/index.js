@@ -1,8 +1,13 @@
-// Asks CardSight AI for past sports card sales on behalf of the Card Engine site.
+// Asks CardSight AI for past sales and current listings on behalf of the Card Engine site.
 // It keeps the API key private and briefly reuses answers to save the free allowance.
 
-const API = 'https://api.cardsight.ai/v1/pricing/search';
-const KEEP_SECONDS = 6 * 60 * 60; // CardSight allows limited, short-term caching only
+const API = 'https://api.cardsight.ai/v1';
+// CardSight allows limited, short-term caching only.
+const SEARCHES = {
+  // Auctions are completed sales; Buy It Now records here are only asking prices.
+  '/sales': { path: 'pricing/search', params: { listing_type: 'auction', limit: '500' }, keep: 6 * 60 * 60 },
+  '/listings': { path: 'marketplace/search', params: { source: 'ebay', limit: '100' }, keep: 10 * 60 },
+};
 
 const reply = (body, status, origin) => new Response(JSON.stringify(body), {
   status,
@@ -18,7 +23,8 @@ const reply = (body, status, origin) => new Response(JSON.stringify(body), {
 const trim = (r) => ({
   title: r.title,
   price: r.price,
-  date: r.date?.slice(0, 10) ?? null,
+  date: (r.date ?? r.end_date)?.slice(0, 10) ?? null,
+  auction: r.listing_type === 'auction',
   source: r.source,
   url: r.url,
   image: r.image_url,
@@ -39,7 +45,8 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === '/') return reply({ ok: true, key: Boolean(env.CARDSIGHT_API_KEY) }, 200, origin);
-    if (url.pathname !== '/sales' || request.method !== 'GET') return reply({ error: 'Not found' }, 404, origin);
+    const kind = Object.hasOwn(SEARCHES, url.pathname) ? SEARCHES[url.pathname] : null;
+    if (!kind || request.method !== 'GET') return reply({ error: 'Not found' }, 404, origin);
     if (!origin) return reply({ error: 'This service only answers Card Engine' }, 403, null);
 
     const query = (url.searchParams.get('q') ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
@@ -50,20 +57,19 @@ export default {
     if (env.LIMIT && !(await env.LIMIT.limit({ key: visitor })).success) return reply({ error: 'Too many searches' }, 429, origin);
 
     const cache = globalThis.caches?.default;
-    const saved = new Request(`https://card-engine.cache/sales?${new URLSearchParams({ q: query })}`);
+    const saved = new Request(`https://card-engine.cache${url.pathname}?${new URLSearchParams({ q: query })}`);
     const hit = await cache?.match(saved);
     if (hit) return reply(await hit.json(), 200, origin);
 
     try {
-      // Auctions are completed sales; Buy It Now records are only asking prices.
-      const params = new URLSearchParams({ q: query, listing_type: 'auction', limit: '500' });
-      const search = () => fetch(`${API}?${params}`, { headers: { 'X-API-Key': env.CARDSIGHT_API_KEY.trim() } });
+      const params = new URLSearchParams({ q: query, ...kind.params });
+      const search = () => fetch(`${API}/${kind.path}?${params}`, { headers: { 'X-API-Key': env.CARDSIGHT_API_KEY.trim() } });
       let res = await search();
       if (res.status >= 500) res = await search(); // brief outages usually pass at once
       if (res.status === 429 || res.status === 402) return reply({ error: 'The search allowance is used up' }, 429, origin);
       if (!res.ok) throw new Error(`CardSight answered ${res.status}`);
-      const body = { sales: ((await res.json()).results ?? []).filter((r) => r.price > 0 && r.title).map(trim) };
-      const keep = cache?.put(saved, new Response(JSON.stringify(body), { headers: { 'Cache-Control': `max-age=${KEEP_SECONDS}` } }));
+      const body = { asOf: new Date().toISOString(), sales: ((await res.json()).results ?? []).filter((r) => r.price > 0 && r.title).map(trim) };
+      const keep = cache?.put(saved, new Response(JSON.stringify(body), { headers: { 'Cache-Control': `max-age=${kind.keep}` } }));
       if (keep) context.waitUntil(keep);
       return reply(body, 200, origin);
     } catch (error) {

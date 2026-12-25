@@ -1,7 +1,7 @@
 import { applyFilters, sortCards, bestPrice, queryShard } from './search.js';
 import { search, loadGames } from './sources.js';
 import { plainQuery, sportsLink } from './ebay.js';
-import { loadSets, olderSales, salesReady } from './sales.js';
+import { forSale, loadSets, olderSales, salesReady } from './sales.js';
 import { findSets, searchLink, sportLink } from './sports.js';
 import { drawGraph, inRange, loadHistory, longDate, priceOn } from './history.js';
 import { setupTheme } from './theme.js';
@@ -221,7 +221,40 @@ async function showHistory(card, box) {
   draw();
 }
 
+/** What the card costs on eBay today. Loaded on request, to save the monthly searches. */
+function showForSale(card, box) {
+  const button = el('button', { type: 'button', className: 'older', textContent: 'Show eBay prices right now' });
+  button.addEventListener('click', async () => {
+    button.disabled = true;
+    button.textContent = 'Checking eBay…';
+    let found;
+    try {
+      found = await forSale(card);
+    } catch (error) {
+      button.disabled = false;
+      button.textContent = error.limited ? 'Too many searches. Try again in a minute' : 'Could not reach eBay. Try again';
+      return;
+    }
+    const { buy, groups, auctions, asOf } = found;
+    const line = (l, text) => el('li', {},
+      el(l.url ? 'a' : 'span', l.url ? { href: l.url, target: '_blank', rel: 'noopener', textContent: l.title } : { textContent: l.title }),
+      el('span', { textContent: text }));
+    box.replaceChildren(el('h3', { textContent: 'On eBay right now' }), ...(buy.length || auctions.length ? [
+      ...(groups.length ? [el('table', {},
+        el('thead', {}, el('tr', {}, ...['Buy It Now', 'Lowest', 'Typical'].map((t) => el('th', { scope: 'col', textContent: t })))),
+        el('tbody', {}, ...groups.map((g) => el('tr', {}, el('th', { scope: 'row', textContent: `${g.label} (${g.count})` }),
+          el('td', { textContent: usd.format(g.low) }), el('td', { textContent: usd.format(g.middle) })))))] : []),
+      el('ul', { className: 'listings' },
+        ...buy.slice(0, 5).map((l) => line(l, `${usd.format(l.price)}, Buy It Now`)),
+        ...auctions.slice(0, 3).map((l) => line(l, `${usd.format(l.price)} bid so far${l.date ? `, ends ${longDate(l.date)}` : ''}`))),
+      el('p', { className: 'note', textContent: `Checked ${new Date(asOf).toLocaleTimeString(undefined, { timeStyle: 'short' })}, by CardSight AI. These are asking prices before shipping, not sale prices.` }),
+    ] : [el('p', { textContent: 'No matching listings found. The eBay links above may show more.' })]));
+  });
+  box.replaceChildren(button);
+}
+
 function openCard(card) {
+  const market = salesReady() ? el('section', { className: 'market' }) : null;
   const history = card.productId || card.history ? el('section', { className: 'history' }) : null;
   const sales = card.sales?.length ? el('ul', { className: 'listings' }, ...card.sales.map((s) => el('li', {},
     el(s.url ? 'a' : 'span', s.url ? { href: s.url, target: '_blank', rel: 'noopener', textContent: s.title } : { textContent: s.title }),
@@ -240,9 +273,11 @@ function openCard(card) {
       el('p', {}, el('a', { href: liveLink(`${card.name} ${card.set} ${card.number ?? ''}`), target: '_blank', rel: 'noopener', textContent: 'See live eBay listings' })),
       el('p', {}, el('a', { href: soldLink(`${card.name} ${card.set} ${card.number ?? ''}`), target: '_blank', rel: 'noopener', textContent: 'See sold prices on eBay' })),
     ),
+    ...(market ? [market] : []),
     ...(history ? [history] : []),
   );
   $('detail').showModal();
+  if (market) showForSale(card, market);
   if (history) showHistory(card, history);
 }
 
