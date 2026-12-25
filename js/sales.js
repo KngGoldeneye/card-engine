@@ -127,19 +127,28 @@ export async function sportsCards(query) {
 const plainName = (card) => card.name.replace(/[([][^)\]]*[)\]]/g, ' ').replace(/\s-\s+[\w/-]*\d[\w/-]*\s*$/, ' ');
 const bare = (w) => w.replace(/^0+(?=\d)/, '');
 
-/** "Charizard - 4/102 (Holo)" becomes "Charizard 4/102 Pokémon". */
+/** "Charizard - 004/102 (Holo)" becomes "Charizard 4/102", the way sellers write it. */
 export const listingQuery = (card) => card.wanted
-  ?? plainQuery([plainName(card), card.number || card.set, card.gameName].join(' ')).slice(0, 100);
+  ?? plainQuery([plainName(card), (card.gameName !== 'Magic' && card.number?.replace(/\b0+(?=\d)/g, '')) || `${card.set} ${card.gameName}`].join(' ')).slice(0, 100);
 
 /** Keep only listings that are this card, and split Buy It Now from auctions. */
 export function sortListings(listings, card) {
   const name = words(plainName(card)).map(bare);
   const number = words((card.number ?? '').split('/')[0]).map(bare);
+  const byTitle = (s) => saleKey({ title: s.title, grade: s.grade });
+  const known = new Set((card.found ?? []).map(byTitle)); // how sellers described this card before
+  // Metal copies and anniversary reprints carry the original card's number.
+  const copies = /\b(metal|celebrations|classic collection|25th|30th|30c)\b/i;
+  const foreign = /\b(japan|japanese|jpn?|korean|chinese|german|french|italian|spanish)\b/i;
+  const setWords = words(card.set ?? '').filter((w) => !['edition', 'the', 'of', 'set', 'and', 'limited'].includes(w));
   const fits = listings.filter((l) => {
     if (JUNK.test(l.title)) return false;
-    if (card.key) return saleKey(l) === card.key;
+    if (card.key) return saleKey(l) === card.key || known.has(byTitle(l));
+    if (copies.test(l.title) && !copies.test(`${card.name} ${card.set}`)) return false;
+    if (foreign.test(l.title) && !/japan/i.test(card.gameName)) return false;
     const title = words(l.title).map(bare);
-    return [...name, ...number].every((w) => title.includes(w));
+    // Magic sellers name the set instead of the card number.
+    return [...name, ...(card.gameName === 'Magic' ? setWords : number)].every((w) => title.includes(w));
   }).map((l) => ({ ...l, url: safe(l.url), grade: gradeOf(l) }));
   const buy = fits.filter((l) => !l.auction).sort((a, b) => a.price - b.price);
   const groups = [['Ungraded', buy.filter((l) => l.grade === 'Ungraded')], ['Graded', buy.filter((l) => l.grade !== 'Ungraded')]]

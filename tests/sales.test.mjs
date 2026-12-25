@@ -101,11 +101,19 @@ test('worker asks for current eBay listings', async () => {
 
 test('listings are matched to the card and split by kind', () => {
   const card = { name: 'Charizard - 004/102 (Holo)', number: '004/102', set: 'Base Set', gameName: 'Pokémon' };
-  assert.equal(listingQuery(card), 'Charizard 004/102 Pokémon');
+  assert.equal(listingQuery(card), 'Charizard 4/102');
   const l = (title, price, auction = false) => ({ title, price, auction, grade: null, date: null, url: 'https://e' });
   const { buy, groups, auctions } = sortListings([l('Charizard 4/102 Base Set', 300), l('Charizard 4/102 LP', 200), l('Charizard 4/102 PSA 9', 2000),
-    l('Charizard 11/108', 5), l('Charizard 4/102 proxy', 2), l('Charizard 4/102', 50, true)], card);
+    l('Charizard 11/108', 5), l('Charizard 4/102 proxy', 2), l('Charizard 4/102 Celebrations Metal Card', 9), l('Charizard 4/102', 50, true)], card);
   assert.deepEqual(buy.map((x) => x.price), [200, 300, 2000]);
   assert.deepEqual(groups.map((g) => [g.label, g.count, g.low, g.middle]), [['Ungraded', 2, 200, 250], ['Graded', 1, 2000, 2000]]);
   assert.equal(auctions.length, 1);
+});
+
+test('a sports listing is matched by how earlier sellers described the card', () => {
+  const found = [{ title: '2024 Upper Deck #451 Macklin Celebrini Young Guns PSA 10', grade: 'PSA 10' }];
+  const card = { name: 'Macklin Celebrini', key: 'some-id||PSA 10', rarity: 'PSA 10', number: '451', found };
+  const l = (title, price) => ({ title, price, grade: null, auction: false, date: null, url: 'https://e' });
+  const { buy } = sortListings([l('2024-25 Upper Deck Macklin Celebrini #451 RC PSA 10 GEM', 2000), l('2024-25 Upper Deck Silver Foil Macklin Celebrini PSA 10 #451', 9000)], card);
+  assert.deepEqual(buy.map((x) => x.price), [2000]);
 });
