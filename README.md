@@ -4,6 +4,8 @@ Look up trading card prices by name or by voice.
 
 - Search every card game in TCGplayer's catalogue (Pokémon, Yu-Gi-Oh!, Lorcana, One Piece and many more), plus Magic from Scryfall. Both sources update prices once a day
 - Filter by game, price, rarity and set
+- See each card's past prices on a graph, or look up its price on a date (card games, from February 2024)
+- Find sports sets and open their prices and history on SportsCardsPro
 - Voice search ("Charizard under 50 dollars") in Chrome, Edge and Safari
 - Pick any color for the site
 
@@ -43,6 +45,12 @@ Needs Node 20 or newer and Python 3.
 npm run data
 ```
 
+For price history (needs 7-Zip), also run:
+
+```bash
+npm run history
+```
+
 ```bash
 npm start
 ```
@@ -51,6 +59,9 @@ Then open http://localhost:8000. For a quicker download of Pokémon and Lorcana 
 TCGCSV asks for at most one full download a day.
 
 ## Data
+
+`sports-sets.json` lists SportsCardsPro set pages. To add newer sets, follow the note in
+`scripts/build-sports.mjs`.
 
 Prices are US dollar market prices based on sales, and are estimates. Cards with no recent sales show "No price". Card data and images come from
 [TCGCSV](https://tcgcsv.com) (TCGplayer) and [Scryfall](https://scryfall.com).

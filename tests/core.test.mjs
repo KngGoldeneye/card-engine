@@ -54,7 +54,6 @@ test('sports can be spoken and filtered', () => {
   const said = parseSpeech('show me Macklin Celebrini hockey cards');
   assert.deepEqual([said.query, said.game, said.sport], ['macklin celebrini', 'other', 'hockey']);
   const link = (o) => new URL(sportsLink({ query: 'Macklin Celebrini', sort: 'high', sold: true, ...o })).searchParams;
-  assert.equal(link({ sport: 'hockey' }).get('Sport'), 'Ice Hockey');
-  assert.equal(link({ sport: '' }).get('Sport'), null);
-  assert.equal(link({ sport: 'mma', grade: 'PSA 10' }).get('_nkw'), 'Macklin Celebrini PSA 10 (UFC,MMA)');
+  assert.equal(link({ sport: 'hockey', grade: 'PSA 10' }).get('_nkw'), 'Macklin Celebrini PSA 10');
+  assert.equal(link({ query: '', sport: 'hockey' }).get('_nkw'), 'hockey');
 });

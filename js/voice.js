@@ -37,7 +37,7 @@ export function parseSpeech(sentence) {
       take(forms, (m) => {
         result.game = id;
         const sport = id === 'other' && m[0].match(/baseball|basketball|football|hockey|soccer|wrestling|mma|ufc|boxing|golf|tennis|racing/);
-        if (sport) result.sport = sport[0] === 'ufc' ? 'mma' : sport[0];
+        if (sport) result.sport = sport[0] === 'mma' ? 'ufc' : sport[0];
       });
       break;
     }

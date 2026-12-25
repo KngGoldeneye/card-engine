@@ -66,7 +66,20 @@ jobs:
         with:
           path: data
           key: ${{ steps.cache.outputs.cache-primary-key }}
-      - run: mkdir _site && cp -r index.html styles.css js data _site/
+      # Past prices: each archive day is downloaded once and kept between runs.
+      - id: past
+        uses: actions/cache/restore@v4
+        with:
+          path: .history
+          key: history-${{ steps.prices.outputs.updated }}
+          restore-keys: history-
+      - run: npm run history
+      - if: steps.past.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .history
+          key: ${{ steps.past.outputs.cache-primary-key }}
+      - run: mkdir _site && cp -r index.html styles.css sports-sets.json js data _site/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

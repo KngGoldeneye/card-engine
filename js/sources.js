@@ -25,7 +25,7 @@ function fromRow([name, game, set, number, rarity, prices, id], names) {
     image: `https://tcgplayer-cdn.tcgplayer.com/product/${id}_200w.jpg`,
     large: `https://tcgplayer-cdn.tcgplayer.com/product/${id}_in_1000x1000.jpg`,
     url: `https://www.tcgplayer.com/product/${id}`,
-    source: 'TCGplayer',
+    source: 'TCGplayer', productId: id,
   };
 }
 
@@ -53,7 +53,7 @@ async function magic(query) {
       rarity: c.rarity.replace(/^./, (l) => l.toUpperCase()), prices,
       game: 'magic', gameName: 'Magic',
       image: face.normal, large: face.large ?? face.normal,
-      url: c.scryfall_uri, source: 'Scryfall',
+      url: c.scryfall_uri, source: 'Scryfall', productId: c.tcgplayer_id,
     };
   });
 }

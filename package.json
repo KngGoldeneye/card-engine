@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "data": "node scripts/build-data.mjs",
+    "history": "node scripts/build-history.mjs",
     "test": "node --test tests/*.test.mjs",
     "start": "python3 -m http.server 8000"
   }

@@ -121,6 +121,28 @@ option { background: Canvas; color: CanvasText; }
 .sports-links strong { font: 800 1.1rem/1.2 var(--display); }
 .sports-links .main { background: var(--sticker); border-color: var(--sticker); color: #000; }
 
+.sports h3 { font: 800 1.2rem/1.2 var(--display); margin: 2rem 0 .75rem; }
+.sets { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr)); gap: 0 1.5rem; }
+.sets a { display: block; padding: .6rem 0; border-top: 1px solid var(--line); text-decoration: none; line-height: 1.3; }
+.sets a:hover strong { text-decoration: underline; }
+.sets span { display: block; font-size: .85rem; }
+#more-sets { background: var(--well); border: 1px solid var(--line); border-radius: .4rem; padding: .45rem .9rem; margin-top: 1rem; height: 2.6rem; }
+
+/* Price history */
+.history { grid-column: 1 / -1; min-width: 0; }
+.history h3 { font: 800 1.15rem/1.2 var(--display); margin: 0 0 .75rem; }
+.history-options { display: flex; flex-wrap: wrap; gap: .75rem; }
+.history label { display: grid; gap: .2rem; font-size: .875rem; }
+.history select, .history input { background: var(--page); border: 1px solid var(--line); border-radius: .4rem; padding: .4rem .6rem; font-size: 1rem; height: 2.6rem; }
+#detail-body .readout { margin: 1rem 0 .5rem; min-height: 3em; }
+.readout strong { font: 800 1.4rem/1 var(--display); }
+.graph { display: block; width: 100%; height: auto; touch-action: pan-y; cursor: crosshair; }
+.graph text { fill: var(--ink); font-size: 12px; font-variant-numeric: tabular-nums; }
+.graph .grid { stroke: var(--line); stroke-width: 1; }
+.graph .guide { stroke: var(--ink); stroke-width: 1; opacity: .5; }
+.graph .line { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.graph .dot { fill: var(--sticker); stroke: var(--ink); stroke-width: 2; }
+
 .pocket { display: flex; flex-direction: column; width: 100%; padding: 0; border: 0; background: none; text-align: left; font-size: .8rem; line-height: 1.35; }
 .sleeve { display: block; width: 100%; padding: .3rem; border: 1px solid var(--line); border-top-width: 3px; border-radius: .2rem; background: var(--well); }
 .pocket .sleeve { transition: transform .2s ease-out; }

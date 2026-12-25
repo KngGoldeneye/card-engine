@@ -1,6 +1,8 @@
 import { applyFilters, sortCards, bestPrice, queryShard } from './search.js';
 import { search, loadGames } from './sources.js';
 import { ebayReady, liveListings, listingQuery, relevant, summarize, total, plainQuery, sportsLink } from './ebay.js';
+import { findSets, searchLink, sportLink } from './sports.js';
+import { drawGraph, inRange, loadHistory, longDate, priceOn } from './history.js';
 import { setupTheme } from './theme.js';
 import { setupVoice } from './voice.js';
 
@@ -165,7 +167,69 @@ async function showLive(card, box) {
   );
 }
 
+/** Price graph with a finish menu, time ranges and a date lookup. */
+async function showHistory(card, box) {
+  const heading = el('h3', { textContent: 'Price history' });
+  const note = el('p', { textContent: 'Loading past prices…' });
+  box.replaceChildren(heading, note);
+  let all;
+  try {
+    all = await loadHistory(card.productId);
+  } catch {
+    note.textContent = 'Could not load past prices. Close this card and open it again to retry.';
+    return;
+  }
+  const finishes = Object.keys(all);
+  if (!finishes.length) { note.textContent = 'No past prices are recorded for this card.'; return; }
+
+  const finish = el('select', {}, ...finishes.map((f) => el('option', { value: f, textContent: f })));
+  // Start with the finish whose price is on the card's sticker.
+  finish.value = [...card.prices].sort((a, b) => b[1] - a[1]).map(([f]) => f).find((f) => all[f]) ?? finishes[0];
+  const range = el('select', {}, ...[['0', 'All'], ['12', 'Last year'], ['3', 'Last 3 months']].map(([value, textContent]) => el('option', { value, textContent })));
+  const date = el('input', { type: 'date' });
+  const readout = el('p', { className: 'readout' });
+  readout.setAttribute('aria-live', 'polite');
+  const plot = el('div', { className: 'plot' });
+  const say = (p, extra = '') => readout.replaceChildren(el('strong', { textContent: usd.format(p.price) }), ` on ${longDate(p.date)}${extra}`);
+
+  const draw = () => {
+    const points = inRange(all[finish.value], Number(range.value));
+    const [first, last] = [points[0], points.at(-1)];
+    date.min = all[finish.value][0].date;
+    date.max = all[finish.value].at(-1).date;
+    date.value = '';
+    const change = last.price - first.price;
+    say(last, points.length < 2 ? '' : change === 0 ? `, the same as ${longDate(first.date)}`
+      : `, ${change > 0 ? 'up' : 'down'} ${usd.format(Math.abs(change))} (${Math.round((Math.abs(change) / first.price) * 100)}%) since ${longDate(first.date)}`);
+    plot.replaceChildren(drawGraph(points, Math.max(280, plot.clientWidth), (p) => { date.value = p.date; say(p); }));
+  };
+  const lookUp = () => {
+    if (!date.value) return;
+    const p = priceOn(all[finish.value], date.value);
+    if (!p) { readout.textContent = `No price is recorded before ${longDate(all[finish.value][0].date)}.`; return; }
+    if (!inRange(all[finish.value], Number(range.value)).includes(p)) {
+      const day = date.value;
+      range.value = '0';
+      draw();
+      date.value = day;
+    }
+    plot.firstChild.show(p);
+    say(p, p.date === date.value ? '' : `, the last price recorded before ${longDate(date.value)}`);
+  };
+  finish.addEventListener('change', draw);
+  range.addEventListener('change', draw);
+  date.addEventListener('change', lookUp);
+  box.replaceChildren(heading,
+    el('div', { className: 'history-options' },
+      finishes.length > 1 ? el('label', {}, 'Finish ', finish) : null,
+      el('label', {}, 'Show ', range), el('label', {}, 'Price on date ', date)),
+    readout, plot,
+    el('p', { className: 'note', textContent: 'TCGplayer market prices: monthly since February 2024, and weekly for the last 3 months.' }));
+  draw();
+}
+
 function openCard(card) {
+  const history = card.productId ? el('section', { className: 'history' }) : null;
   const live = card.source !== 'eBay' && ebayReady() ? el('section', { className: 'live' }) : null;
   const shipping = card.shipping == null ? null
     : el('p', { textContent: card.shipping ? `Shipping: ${usd.format(card.shipping)}` : 'Free shipping' });
@@ -184,12 +248,41 @@ function openCard(card) {
       el('p', {}, el('a', { href: liveLink(`${card.name} ${card.set} ${card.number ?? ''}`), target: '_blank', rel: 'noopener', textContent: 'See live eBay listings' })),
       el('p', {}, el('a', { href: soldLink(`${card.name} ${card.set} ${card.number ?? ''}`), target: '_blank', rel: 'noopener', textContent: 'See sold prices on eBay' })),
     ),
+    ...(history ? [history] : []),
   );
   $('detail').showModal();
+  if (history) showHistory(card, history);
   if (live) showLive(card, live);
 }
 
 const liveLink = (q) => `https://www.ebay.com/sch/i.html?_nkw=${encodeURIComponent(plainQuery(q))}`;
+
+let sportSets = null;
+let setsShown = 0;
+let setsFor = '';
+
+/** List the sports sets that fit the search, each linked to its price page. */
+async function drawSets(query, sport, more = false) {
+  const key = `${query}|${sport}`;
+  if (key === setsFor && !more) return;
+  setsShown = key === setsFor ? setsShown + 24 : 24;
+  setsFor = key;
+  let found = [];
+  if (query || sport) {
+    try {
+      sportSets ??= await (await fetch('sports-sets.json')).json();
+      found = findSets(sportSets, query, sport);
+    } catch { sportSets = null; }
+  }
+  if (key !== setsFor) return; // a newer search has started
+  $('sets-title').hidden = !found.length;
+  $('sets-title').textContent = found[0]?.player ? `Look in one set (${found.length.toLocaleString()})` : `Matching sets (${found.length.toLocaleString()})`;
+  $('sets').replaceChildren(...found.slice(0, setsShown).map((s) => el('li', {},
+    el('a', { href: s.url, target: '_blank', rel: 'noopener' },
+      el('strong', { textContent: s.name }),
+      el('span', { textContent: s.player ? `${s.sport}, find ${s.player}` : s.sport })))));
+  $('more-sets').hidden = found.length <= setsShown;
+}
 
 /** The sports price finder: on the Sports tab, or when no game has the card. */
 function drawSports(query, other) {
@@ -202,14 +295,15 @@ function drawSports(query, other) {
   $('sports-title').textContent = query ? `“${query}” ${sportName ? sportName.replace(/^[A-Z](?=[a-z])/, (l) => l.toLowerCase()) : 'sports'} card prices`
     : sport ? `${sportName} card prices` : 'Look up a sports card';
   $('sports-help').textContent = query
-    ? 'Sports prices open in a new tab. Add a year and set, such as “1986 Fleer”, for a closer match.'
-    : 'Type a player in the search bar above. Add a year and set for a closer match, such as “Michael Jordan 1986 Fleer”.';
+    ? 'Prices open in a new tab. Add a year or set, such as “1986 Fleer”, to find the right card faster.'
+    : 'Type a player, year or set in the search bar above, such as “Michael Jordan 1986 Fleer”, or pick a sport.';
   $('sports-links').hidden = !ready;
   $('grade-box').hidden = !ready;
   const options = { query, sport, grade: $('grade').value, min: $('min').value, max: $('max').value, sort: $('sort').value };
   $('sports-sold').href = sportsLink({ ...options, sold: true });
   $('sports-live').href = sportsLink({ ...options, sold: false });
-  $('sports-guide').href = `https://www.sportscardspro.com/search-products?q=${encodeURIComponent(`${plainQuery(query)} ${sport === 'mma' ? 'ufc' : sport}`.trim())}&type=prices`;
+  $('sports-guide').href = query ? searchLink(plainQuery(query)) : sportLink(sport);
+  drawSets(query, sport);
   return true;
 }
 
@@ -312,6 +406,7 @@ async function start() {
   $('prev').addEventListener('click', () => turnPage(-1));
   $('next').addEventListener('click', () => turnPage(1));
   setupHolder();
+  $('more-sets').addEventListener('click', () => drawSets($('query').value.trim(), $('sport').value, true));
   $('close').addEventListener('click', () => $('detail').close());
   $('detail').addEventListener('click', (e) => { if (e.target === $('detail')) $('detail').close(); });
 
