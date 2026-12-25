@@ -19,22 +19,55 @@ function daily(sales) {
   return [...days].sort(([a], [b]) => a.localeCompare(b)).map(([date, prices]) => ({ date, price: Number(middle(prices).toFixed(2)) }));
 }
 
+const JUNK = /\b(reprints?|rp|custom|proxy|digital|lots?|bundle|facsimile|novelty|you pick|pick your|complete set|box break|case break|sealed|hobby box|art card)\b/i;
+// Words that make two cards with the same number different cards.
+const VARIANT = /^(silver|gold|golden|red|blue|green|purple|orange|pink|black|white|yellow|bronze|platinum|teal|aqua|sepia|rainbow|foil|refractor|xfractor|superfractor|holo|holographic|prizm|prizms|wave|shimmer|mojo|lava|ice|cracked|disco|scope|velocity|hyper|ultraviolet|acetate|exclusive|exclusives|clear|cut|canvas|auto|autos|autograph|autographed|autographs|signed|signature|signatures|patch|jersey|relic|memorabilia|printing|plate|sticker|variation|jumbo|oversized|mini|error|topps|bowman|panini|fleer|donruss|leaf|score|hoops|skybox|chrome|select|mosaic|optic|sapphire|update|mvp|spx|artifacts|opc|authentic|star)$/;
+const SAME = { autos: 'auto', autograph: 'auto', autographed: 'auto', autographs: 'auto', signed: 'auto', signature: 'auto', signatures: 'auto', holographic: 'holo', prizms: 'prizm', exclusives: 'exclusive', golden: 'gold' };
+
+/** The grade the service read, or else the one written in the title. */
+export function gradeOf(sale) {
+  if (sale.grade) return sale.grade;
+  const m = sale.title.match(/\b(PSA|BGS|SGC|CGC|TAG)\s*(?:GEM\s*(?:MT|MINT)?|MINT|NM-?MT|PRISTINE)?\s*(10|[1-9](?:\.5)?)(?![\d/.])/i);
+  return m ? `${m[1].toUpperCase()} ${m[2]}` : 'Ungraded';
+}
+
+const numberOf = (title) => title.match(/#\s?([a-z]{0,4}-?\d+[a-z]?)\b(?!\s?\/)/i)?.[1].toLowerCase().replace('-', '') ?? '';
+
+/**
+ * What makes a sale the same card as another. Listings the service could not place
+ * are matched on year, card number, print run and variant words from the title.
+ */
+export function saleKey(sale) {
+  const grade = gradeOf(sale);
+  if (sale.card) return [sale.card.id, sale.parallel ?? '', grade].join('|');
+  const title = sale.title.toLowerCase().replace(/ultra[\s-]violet/g, 'ultraviolet').replace(/upper deck/g, 'upperdeck');
+  const number = numberOf(title);
+  if (!number) return [words(title).sort().join(' '), grade].join('|');
+  const year = title.match(/\b(?:19|20)\d\d\b/)?.[0] ?? '';
+  const run = title.match(/\/\s?(\d{1,4})\b/)?.[1] ?? '';
+  const variant = [...new Set(words(title).filter((w) => VARIANT.test(w)).map((w) => SAME[w] ?? w))].sort().join(' ');
+  return [year, number, run, variant, grade].join('|');
+}
+
 /** Group sales into cards. Each grade is its own card, because prices differ so much. */
 export function cardsFromSales(sales, query) {
-  const fits = sales.filter((s) => matches(`${s.title} ${s.card?.name ?? ''} ${s.card?.set ?? ''} ${s.parallel ?? ''}`, query));
+  const text = (s) => `${s.title} ${s.card?.name ?? ''} ${s.card?.set ?? ''} ${s.parallel ?? ''}`.replace(/ultra[\s-]violet/gi, 'ultraviolet');
+  const fits = sales.filter((s) => !JUNK.test(s.title) && matches(text(s), query));
   const groups = new Map();
   for (const sale of fits) {
-    const key = [sale.card?.id ?? words(sale.title).sort().join(' '), sale.parallel ?? '', sale.grade ?? ''].join('|');
+    const key = saleKey(sale);
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(sale);
   }
-  return [...groups.values()].map((group) => {
+  return [...groups].map(([key, group]) => {
     const recent = [...group].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
     const [last] = recent;
-    const grade = last.grade ?? 'Ungraded';
+    const grade = gradeOf(last);
     const image = safe(recent.find((s) => safe(s.image))?.image);
+    const name = last.card ? [last.card.name, last.parallel].filter(Boolean).join(', ') : last.title;
+    const wanted = last.card ? `${last.card.name} ${last.card.set.replace(/ Base Set$/, '')} ${last.parallel ?? ''} ${last.card.number}` : last.title;
     return {
-      name: last.card ? [last.card.name, last.parallel].filter(Boolean).join(', ') : last.title,
+      key, name,
       set: last.card?.set ?? '', number: last.card?.number ?? '', rarity: grade,
       // The middle of the latest three sales, so one odd sale does not set the price.
       prices: [[`${grade}, typical recent sale`, Number(middle(recent.slice(0, 3).map((s) => s.price)).toFixed(2))]],
@@ -42,16 +75,31 @@ export function cardsFromSales(sales, query) {
       image, large: image?.replace(/s-l\d+\./, 's-l500.') ?? null,
       url: null, source: 'CardSight AI',
       history: { [grade]: daily(group) },
+      found: group,
       sales: recent.slice(0, 5).map((s) => ({ ...s, url: safe(s.url) })),
       count: group.length,
+      wanted: plainQuery(`${wanted.replace(/#/g, ' ')} ${last.card && grade !== 'Ungraded' ? grade : ''}`).slice(0, 100),
     };
   });
+}
+
+async function askHelper(query) {
+  const res = await fetch(`${SPORTS_API}/sales?${new URLSearchParams({ q: query.slice(0, 100) })}`);
+  if (!res.ok) throw new Error(`sports helper answered ${res.status}`);
+  return (await res.json()).sales;
+}
+
+/** Search for this one card, which reaches further back than a search for the player. */
+export async function olderSales(card) {
+  const seen = new Map(card.found.map((s) => [s.url ?? s.title + s.date, s]));
+  for (const s of await askHelper(card.wanted)) if (!JUNK.test(s.title) && saleKey(s) === card.key) seen.set(s.url ?? s.title + s.date, s);
+  card.found = [...seen.values()];
+  card.count = card.found.length;
+  card.history = { [card.rarity]: daily(card.found) };
 }
 
 export async function sportsCards(query) {
   const q = plainQuery(query);
   if (q.length < 3) return [];
-  const res = await fetch(`${SPORTS_API}/sales?${new URLSearchParams({ q: q.slice(0, 100) })}`);
-  if (!res.ok) throw new Error(`sports helper answered ${res.status}`);
-  return cardsFromSales((await res.json()).sales, q);
+  return cardsFromSales(await askHelper(q), q);
 }

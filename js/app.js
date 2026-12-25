@@ -1,7 +1,7 @@
 import { applyFilters, sortCards, bestPrice, queryShard } from './search.js';
 import { search, loadGames } from './sources.js';
 import { plainQuery, sportsLink } from './ebay.js';
-import { salesReady } from './sales.js';
+import { olderSales, salesReady } from './sales.js';
 import { findSets, searchLink, sportLink } from './sports.js';
 import { drawGraph, inRange, loadHistory, longDate, priceOn } from './history.js';
 import { setupTheme } from './theme.js';
@@ -189,13 +189,33 @@ async function showHistory(card, box) {
   finish.addEventListener('change', draw);
   range.addEventListener('change', draw);
   date.addEventListener('change', lookUp);
+  let older = null;
+  if (card.found && !card.searched) {
+    older = el('button', { type: 'button', className: 'older', textContent: 'Find older sales' });
+    older.addEventListener('click', async () => {
+      older.disabled = true;
+      older.textContent = 'Searching…';
+      const before = card.count;
+      try {
+        await olderSales(card);
+        card.searched = true;
+      } catch {
+        older.disabled = false;
+        older.textContent = 'Could not load older sales. Try again';
+        return;
+      }
+      await showHistory(card, box);
+      if (card.count === before) box.append(el('p', { className: 'note', textContent: 'No older sales were found.' }));
+    });
+  }
   box.replaceChildren(heading,
     el('div', { className: 'history-options' },
       finishes.length > 1 ? el('label', {}, 'Finish ', finish) : null,
       el('label', {}, 'Show ', range), el('label', {}, 'Price on date ', date)),
     readout, plot,
     el('p', { className: 'note', textContent: card.history ? `Finished auction sales found for this card: ${card.count.toLocaleString()}.`
-      : 'TCGplayer market prices: monthly since February 2024, and weekly for the last 3 months.' }));
+      : 'TCGplayer market prices: monthly since February 2024, and weekly for the last 3 months.' }),
+    ...(older ? [older] : []));
   draw();
 }
 

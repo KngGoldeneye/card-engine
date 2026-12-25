@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../worker/src/index.js';
-import { cardsFromSales } from '../js/sales.js';
+import { cardsFromSales, gradeOf, saleKey } from '../js/sales.js';
 
 const SITE = 'https://knggoldeneye.github.io';
 const env = { ALLOWED_ORIGINS: SITE, CARDSIGHT_API_KEY: 'secret-key' };
@@ -52,4 +52,19 @@ test('sales become one card per grade, with history', async () => {
   assert.deepEqual(cards.map((c) => [c.name, c.rarity, c.prices[0][1], c.count]), [['Cooper Flagg, Silver', 'Ungraded', 120, 3], ['Cooper Flagg, Silver', 'PSA 10', 500, 1]]);
   assert.deepEqual(cards[0].history.Ungraded.map((p) => p.price), [100, 120, 900]);
   assert.match(cards[0].large, /s-l500/);
+});
+
+test('differently worded listings of one card are joined, variants are not', () => {
+  const key = (title) => saleKey({ title });
+  assert.equal(key('2025-26 Topps Chrome Ultraviolet Cooper Flagg #UV-11 RC'), key('COOPER FLAGG 2025 TOPPS CHROME #UV11 ROOKIE ULTRA VIOLET'));
+  const base = key('2024 Upper Deck Young Guns #451 Macklin Celebrini');
+  assert.notEqual(base, key('2024 Upper Deck Young Guns #451 Macklin Celebrini Silver Foil'));
+  assert.notEqual(base, key('2024 Upper Deck Young Guns #451 Macklin Celebrini 63/100'));
+  assert.notEqual(base, key('2024 Upper Deck Young Guns #451 Macklin Celebrini PSA 10'));
+});
+
+test('grades are read from titles', () => {
+  assert.equal(gradeOf({ title: 'Fleer Sticker #8 PSA 10 GEM MINT' }), 'PSA 10');
+  assert.equal(gradeOf({ title: 'Jordan BGS Gem Mint 9.5' }), 'BGS 9.5');
+  assert.equal(gradeOf({ title: 'Celebrini RC 10/100' }), 'Ungraded');
 });

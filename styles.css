@@ -134,6 +134,7 @@ option { background: Canvas; color: CanvasText; }
 .history h3 { font: 800 1.15rem/1.2 var(--display); margin: 0 0 .75rem; }
 .history-options { display: flex; flex-wrap: wrap; gap: .75rem; }
 .history label { display: grid; gap: .2rem; font-size: .875rem; }
+.older { background: var(--page); border: 1px solid var(--line); border-radius: .4rem; padding: .45rem .9rem; height: 2.6rem; }
 .history select, .history input { background: var(--page); border: 1px solid var(--line); border-radius: .4rem; padding: .4rem .6rem; font-size: 1rem; height: 2.6rem; }
 #detail-body .readout { margin: 1rem 0 .5rem; min-height: 3em; }
 .readout strong { font: 800 1.4rem/1 var(--display); }
