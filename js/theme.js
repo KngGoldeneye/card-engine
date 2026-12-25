@@ -26,6 +26,7 @@ export function setupTheme(container, picker) {
     root.setProperty('--away', ink === '#ffffff' ? '#000000' : '#ffffff');
     root.colorScheme = ink === '#ffffff' ? 'dark' : 'light';
     picker.value = hex;
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', hex);
     for (const b of container.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.color === hex));
     try { localStorage.setItem('card-engine-color', hex); } catch { /* private mode */ }
   };

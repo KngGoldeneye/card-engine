@@ -44,8 +44,8 @@ jobs:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url || steps.retry.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - run: npm test
@@ -54,7 +54,7 @@ jobs:
       - id: prices
         run: echo "updated=$(curl -fsS -A CardEngine/1.0 https://tcgcsv.com/last-updated.txt | tr -dc '0-9')" >> "$GITHUB_OUTPUT"
       - id: cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: data
           key: prices-${{ steps.prices.outputs.updated }}-${{ hashFiles('scripts/build-data.mjs', 'js/search.js', 'js/sealed.js') }}
@@ -65,36 +65,40 @@ jobs:
         run: npm run data
       # Saved right away, so a failed publish does not cost another download.
       - if: steps.cache.outputs.cache-matched-key == ''
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: data
           key: ${{ steps.cache.outputs.cache-primary-key }}
       # Past prices: each archive day is downloaded once and kept between runs.
       - id: past
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: .history
           key: history-${{ steps.prices.outputs.updated }}
           restore-keys: history-
       - run: npm run history
       - if: steps.past.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: .history
           key: ${{ steps.past.outputs.cache-primary-key }}
       # Boxes and packs for days saved before the build listed them.
       - run: test -d data/sealed || tar -C data -xzf sealed-seed.tar.gz
-      - run: mkdir _site && cp -r index.html styles.css sports-sets.json js data _site/
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - run: mkdir _site && cp -r index.html styles.css icon.svg share.png sports-sets.json js data _site/
+      # Mark each file with this version, so browsers never mix old and new ones.
+      - run: |
+          sed -i -E "s#(from '\./[a-z-]+\.js)'#\1?v=${GITHUB_SHA::8}'#" _site/js/*.js
+          sed -i -E "s#(styles\.css|js/app\.js)\"#\1?v=${GITHUB_SHA::8}\"#" _site/index.html
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
       # GitHub sometimes cannot find an upload for the first few seconds.
       - id: deploy
         continue-on-error: true
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
       - if: steps.deploy.outcome == 'failure'
         run: sleep 30
       - id: retry
         if: steps.deploy.outcome == 'failure'
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

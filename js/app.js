@@ -16,6 +16,8 @@ const names = new Map();
 let cards = [];
 let failed = [];
 let limited = false;
+let more = false;
+let instead = null;
 let game = '';
 let page = 0;
 let list = [];
@@ -67,7 +69,7 @@ function drawSpread(direction = '') {
   $('turn').hidden = last === 0;
   $('prev').disabled = page === 0;
   $('next').disabled = page === last;
-  $('where').textContent = `Cards ${first + 1} to ${Math.min(first + SPREAD, list.length)} of ${list.length.toLocaleString()}`;
+  $('where').textContent = `${first + 1} to ${Math.min(first + SPREAD, list.length)} of ${list.length.toLocaleString()}`;
 }
 
 function turnPage(step) {
@@ -366,19 +368,29 @@ function render() {
     if (unclear) message += `. ${unclear.toLocaleString()} more did not say which sport; choose All sports to see them.`;
   }
   if (!list.length) message = cards.length
-    ? 'No cards fit these filters. Clear a filter to see more.'
-    : 'No cards found. Check the spelling or choose a different game.';
-  if (query && !queryShard(query)) message = 'Type at least two letters.';
-  if (failed.length) message += ` Could not load ${failed.join(' or ')}. Search again in a minute.`;
+    ? 'Nothing fits these filters. Clear a filter to see more.'
+    : 'Nothing found. Check the spelling or choose a different game.';
+  if (failed.length) message += ` Could not load ${failed.join(' or ')}.`;
   const sports = drawSports(query, other);
   if (sports && !cards.length) message = limited ? 'Too many sports searches for now. Wait a minute and try again. If it keeps happening, this month’s free searches are used up; the links below still work.'
     : failed.length ? `Could not load ${failed.join(' or ')} this time. Try again, or use the links below.`
     : query && salesReady() ? 'No sales found on Card Engine. Try fewer words, or look here:'
       : other ? '' : `No card game has a card called “${query}”. If it is a sports card, look it up here:`;
+  if (more && list.length) message += '. Magic shows only its most valuable matches; add a set name to narrow it down.';
+  if (query && !queryShard(query)) message = 'Type at least two letters.';
   $('count').textContent = message;
+  if (instead) {
+    const fix = el('button', { type: 'button', className: 'instead', textContent: instead });
+    fix.addEventListener('click', () => { $('query').value = instead; run(); });
+    $('count').append(' Did you mean ', fix, '?');
+  }
   for (const node of document.querySelectorAll('.game-only')) node.hidden = other && !cards.length;
   $('sport-box').hidden = !other && !sold && $('sports').hidden;
   $('rarity-name').textContent = $('kind').value === 'sealed' ? 'Type' : sold ? 'Grade' : 'Rarity';
+
+  // On phones the filters are folded away, so say how many are in use.
+  const used = ['min', 'max', 'rarity', 'set', 'sport'].filter((id) => $(id).value).length + ($('kind').value !== 'all') + $('priced').checked;
+  $('show-filters').textContent = used ? `Filters (${used} on)` : 'Filters';
 
   $('again').hidden = !failed.length;
   $('elsewhere').hidden = !query || sports;
@@ -390,14 +402,17 @@ function render() {
 /** With no search, "all" lists cards: cases of boxes would crowd out the top cards. */
 const shownKind = (query) => (query || $('kind').value !== 'all' ? $('kind').value : 'cards');
 
-async function run() {
+/** Search again. Each new search gets its own step for the Back button. */
+async function run({ step = true } = {}) {
   const ticket = ++latest;
   const query = $('query').value.trim();
   const params = new URLSearchParams();
   if (query) params.set('q', query);
   if ($('kind').value !== 'all') params.set('show', $('kind').value);
   if (game) params.set('game', game);
-  history.replaceState(null, '', params.size ? `?${params}` : location.pathname);
+  const address = params.size ? `?${params}` : location.pathname;
+  if (step && address !== (location.search || location.pathname)) history.pushState(null, '', address);
+  document.title = query ? `${query}: card prices on Card Engine` : 'Card Engine: trading card prices';
 
   markTab();
   $('count').textContent = 'Searching…';
@@ -406,7 +421,7 @@ async function run() {
   slow = setTimeout(() => { $('count').textContent = 'Still searching. Popular players can take up to 30 seconds the first time.'; }, 4000);
   const found = await search(query, game, names, shownKind(query));
   if (ticket !== latest) return; // a newer search has started
-  ({ cards, failed, limited = false } = found);
+  ({ cards, failed, limited, more, instead } = found);
   clearTimeout(slow);
   fillOptions($('rarity'), cards.map((c) => c.rarity), $('kind').value === 'sealed' ? 'Any type' : cards.some((c) => c.sales) ? 'Any grade' : 'Any rarity');
   fillOptions($('set'), cards.map((c) => c.set), 'Any set');
@@ -445,10 +460,13 @@ async function start() {
     $('kind').value = 'all';
     run();
   });
-  $('again').addEventListener('click', run);
+  $('again').addEventListener('click', () => run());
   $('prev').addEventListener('click', () => turnPage(-1));
   $('next').addEventListener('click', () => turnPage(1));
   setupHolder();
+  $('show-filters').addEventListener('click', (e) => {
+    e.currentTarget.setAttribute('aria-expanded', String(e.currentTarget.getAttribute('aria-expanded') !== 'true'));
+  });
   $('more-sets').addEventListener('click', () => drawSets($('query').value.trim(), $('sport').value, true));
   $('close').addEventListener('click', () => $('detail').close());
   $('detail').addEventListener('click', (e) => { if (e.target === $('detail')) $('detail').close(); });
@@ -474,11 +492,15 @@ async function start() {
     return b;
   }));
 
-  const params = new URLSearchParams(location.search);
-  $('query').value = params.get('q') ?? '';
-  if (['cards', 'sealed'].includes(params.get('show'))) $('kind').value = params.get('show');
-  if (options.some(([v]) => v === params.get('game'))) game = params.get('game');
-  run();
+  const fromAddress = () => {
+    const params = new URLSearchParams(location.search);
+    $('query').value = params.get('q') ?? '';
+    $('kind').value = ['cards', 'sealed'].includes(params.get('show')) ? params.get('show') : 'all';
+    game = options.some(([v]) => v === params.get('game')) ? params.get('game') : '';
+    run({ step: false });
+  };
+  window.addEventListener('popstate', () => { $('detail').close(); fromAddress(); });
+  fromAddress();
 }
 
 start();

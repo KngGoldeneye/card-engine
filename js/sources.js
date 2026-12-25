@@ -1,12 +1,13 @@
-import { matches, queryShard, words } from './search.js';
+import { matches, queryShard, rowMatches, searchShards, searchWords, suggest, words } from './search.js';
+import { plainQuery } from './ebay.js';
 import { salesReady, sportsCards } from './sales.js';
 
 const cache = new Map();
 
-async function getJSON(url) {
+async function getJSON(url, none = [404]) {
   if (!cache.has(url)) {
     const request = fetch(url, { headers: { Accept: 'application/json' } }).then(async (res) => {
-      if (res.status === 404) return null;
+      if (none.includes(res.status)) return null;
       if (!res.ok) throw new Error(`${res.status} from ${url}`);
       return res.json();
     });
@@ -29,34 +30,57 @@ function fromRow([name, game, set, number, rarity, prices, id], names) {
   };
 }
 
-/** Every game except Magic, from the daily snapshot. */
-async function sealedProducts(query, game, names) {
-  // Shoppers type the game too, as in "pokemon booster box", but product names leave it out.
-  const inGame = new Set([...names.values()].flatMap(words));
-  const own = words(query).filter((w) => !inGame.has(w)).join(' ');
-  const shard = queryShard(own) ?? queryShard(query);
+/** A game's name as people type it: "Yu-Gi-Oh! yugioh", "Magic mtg". */
+const typedNames = (id, name = '') => `${name} ${words(name).join('')} ${id === 1 ? 'mtg' : ''}`;
+
+/**
+ * Cards or sealed products from the daily snapshot. The index is by name, so a
+ * search is read under up to three of its words and then checked in full.
+ */
+async function snapshot(folder, query, game, names) {
   const id = game === 'magic' ? '1' : game;
-  const file = shard ? `data/sealed/search/${shard}.json` : `data/sealed/top/${id || 'all'}.json`;
-  return ((await getJSON(file)) ?? [])
-    .filter((r) => (!id || String(r[1]) === id) && matches(`${r[0]} ${r[2]} ${names.get(r[1]) ?? ''}`, query))
-    .map((r) => ({ ...fromRow(r, names), sealed: true }));
+  const read = async (file) => (await getJSON(`data/${folder}${file}.json`)) ?? [];
+  if (!query) return { rows: await read(`top/${id || 'all'}`), seen: [] };
+  const gameWords = new Set([...names].flatMap(([key, name]) => words(typedNames(key, name))));
+  const seen = (await Promise.all(searchShards(query, gameWords).map((k) => read(`search/${k}`)))).flat();
+  const found = new Map();
+  // Typing only a game's name, such as "pokemon", asks for that game.
+  const asked = searchWords(query).join('');
+  const named = [...names].find(([key, name]) => words(name).join('') === asked || (key === 1 && asked === 'mtg'));
+  if (named && (!id || String(named[0]) === id)) for (const r of await read(`top/${named[0]}`)) found.set(r[6], r);
+  for (const r of seen) {
+    if ((!id || String(r[1]) === id) && rowMatches(r, query, typedNames(r[1], names.get(r[1])))) found.set(r[6], r);
+  }
+  return { rows: [...found.values()], seen: seen.filter((r) => !id || String(r[1]) === id).map((r) => r[0]) };
 }
 
-async function snapshot(query, game, names) {
-  const shard = queryShard(query);
-  const file = shard ? `data/search/${shard}.json` : `data/top/${game || 'all'}.json`;
-  const rows = (await getJSON(file)) ?? [];
-  return rows
-    .filter((r) => (!game || String(r[1]) === game) && matches(r[0], query))
-    .map((r) => fromRow(r, names));
-}
+const SCRYFALL = 'https://api.scryfall.com/cards/search';
 
-/** Magic, live from Scryfall. */
-async function magic(query) {
-  const terms = query.replace(/["():=<>]/g, ' ').trim();
+async function scryfall(terms, pages) {
   const q = encodeURIComponent(terms ? `${terms} game:paper` : 'usd>=500 game:paper');
-  const body = await getJSON(`https://api.scryfall.com/cards/search?q=${q}&unique=prints&order=usd&dir=desc`);
-  return (body?.data ?? []).map((c) => {
+  const found = [];
+  let more = false;
+  for (let page = 1; page <= pages; page += 1) {
+    // Scryfall answers 404 for no cards and 400 for a search it cannot read.
+    const body = await getJSON(`${SCRYFALL}?q=${q}&unique=prints&order=usd&dir=desc&page=${page}`, [400, 404]);
+    found.push(...(body?.data ?? []));
+    more = Boolean(body?.has_more);
+    if (!more) break;
+  }
+  return { found, more };
+}
+
+/** Magic cards from Scryfall, which searches names only, so set words are checked here. */
+async function magic(query, pages) {
+  const typed = searchWords(query).filter((w) => !['magic', 'gathering', 'mtg'].includes(w));
+  const clean = plainQuery(query).replace(/[:=<>/\\!~]/g, ' ').replace(/(^|\s)-+/g, ' ').trim();
+  if (query && !typed.length) return { cards: [], more: false };
+  let { found, more } = await scryfall(typed.length === words(clean).length ? clean : typed.join(' '), pages);
+  for (let n = typed.length - 1; !found.length && n >= 1 && n >= typed.length - 3; n -= 1) {
+    ({ found, more } = await scryfall(typed.slice(0, n).join(' '), pages));
+    found = found.filter((c) => matches(`${c.name} ${c.set_name} ${c.set} ${c.collector_number} ${c.rarity} ${c.prices.usd_foil ? 'foil' : ''}`, typed.join(' ')));
+  }
+  const cards = found.map((c) => {
     const face = c.image_uris ?? c.card_faces?.[0]?.image_uris ?? {};
     const prices = [['Normal', c.prices.usd], ['Foil', c.prices.usd_foil], ['Etched', c.prices.usd_etched]]
       .filter(([, v]) => v != null).map(([k, v]) => [k, Number(v)]);
@@ -68,23 +92,42 @@ async function magic(query) {
       url: c.scryfall_uri, source: 'Scryfall', productId: c.tcgplayer_id,
     };
   });
+  return { cards, more: more && cards.length > 0 };
 }
 
-/** Returns { cards, failed } so one broken source does not blank the page. */
+/**
+ * Returns { cards, failed, limited, more, instead }. One broken source does not
+ * blank the page; "instead" is a corrected spelling when nothing was found.
+ */
 export async function search(query, game, names, kind = 'all') {
+  const none = { cards: [], failed: [], limited: false, more: false, instead: null };
+  if (query && !queryShard(query)) return none;
+  const seen = [];
+  const fromSnapshot = async (folder, extra) => {
+    const result = await snapshot(folder, query, game, names);
+    seen.push(...result.seen);
+    return { cards: result.rows.map((r) => ({ ...fromRow(r, names), ...extra })) };
+  };
   const jobs = [];
   const cardsToo = kind !== 'sealed';
-  if (kind !== 'cards' && game !== 'other') jobs.push(['boxes and packs', sealedProducts(query, game, names)]);
-  if (cardsToo && game !== 'magic' && game !== 'other') jobs.push(['the daily price snapshot', snapshot(query, game, names)]);
-  if (cardsToo && (game === 'magic' || !game)) jobs.push(['Magic prices', magic(query)]);
-  if (game === 'other' && salesReady()) jobs.push(['sports sales', sportsCards(query, kind)]);
+  if (kind !== 'cards' && game !== 'other') jobs.push(['boxes and packs', fromSnapshot('sealed/', { sealed: true })]);
+  if (cardsToo && game !== 'magic' && game !== 'other') jobs.push(['card prices', fromSnapshot('', {})]);
+  if (cardsToo && (game === 'magic' || !game)) jobs.push(['Magic prices', magic(query, game === 'magic' ? 3 : 1)]);
+  if (game === 'other' && salesReady()) jobs.push(['sports sales', sportsCards(query, kind).then((cards) => ({ cards }))]);
   const settled = await Promise.allSettled(jobs.map((j) => j[1]));
+  const done = settled.filter((s) => s.status === 'fulfilled').map((s) => s.value);
+  const cards = done.flatMap((d) => d.cards);
+  const instead = cards.length || !query || game === 'other' ? null : suggest(query, seen);
   // A name no card game knows is probably a player. Asking only then saves the
   // monthly allowance of sports searches.
-  if (!game && query && salesReady() && settled.every((s) => s.status === 'fulfilled' && !s.value.length)) return search(query, 'other', names, kind);
+  if (!game && query && salesReady() && !cards.length && done.length === jobs.length) {
+    const sports = await search(query, 'other', names, kind);
+    return { ...sports, instead: sports.cards.length ? null : instead };
+  }
   return {
-    cards: settled.flatMap((s) => (s.status === 'fulfilled' ? s.value : [])),
+    cards, instead,
     failed: jobs.filter((_, i) => settled[i].status === 'rejected').map((j) => j[0]),
     limited: settled.some((s) => s.reason?.limited),
+    more: done.some((d) => d.more),
   };
 }

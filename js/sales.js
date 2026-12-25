@@ -1,6 +1,6 @@
 // Sports cards built from their past sales.
 import { SPORTS_API } from './config.js';
-import { matches, words } from './search.js';
+import { matches, nearlyMatches, words } from './search.js';
 import { plainQuery } from './ebay.js';
 import { isSealedSale, sealedKey } from './sealed.js';
 import { addSports } from './sport-of.js';
@@ -29,7 +29,7 @@ const SAME = { autos: 'auto', autograph: 'auto', autographed: 'auto', autographs
 /** The grade the service read, or else the one written in the title. */
 export function gradeOf(sale) {
   if (sale.grade) return sale.grade;
-  const m = sale.title.match(/\b(PSA|BGS|SGC|CGC|TAG)\s*(?:GEM\s*(?:MT|MINT)?|MINT|NM-?MT|PRISTINE)?\s*(10|[1-9](?:\.5)?)(?![\d/.])/i);
+  const m = sale.title.match(/\b(PSA|BGS|BVG|BCCG|SGC|CGC|CSG|TAG|HGA|GMA|AGS)\s*(?:GEM\s*(?:MT|MINT)?|MINT|NM-?MT|PRISTINE)?\s*(10|[1-9](?:\.5)?)(?![\d/.])/i);
   return m ? `${m[1].toUpperCase()} ${m[2]}` : 'Ungraded';
 }
 
@@ -55,7 +55,9 @@ export function saleKey(sale) {
 /** Group sales into cards. Each grade is its own card, because prices differ so much. */
 export function cardsFromSales(sales, query) {
   const text = (s) => `${s.title} ${s.card?.name ?? ''} ${s.card?.set ?? ''} ${s.parallel ?? ''}`.replace(/ultra[\s-]violet/gi, 'ultraviolet');
-  const fits = sales.filter((s) => !JUNK.test(s.title) && matches(text(s), query));
+  const usable = sales.filter((s) => !JUNK.test(s.title));
+  let fits = usable.filter((s) => matches(text(s), query));
+  if (!fits.length) fits = usable.filter((s) => nearlyMatches(text(s), query)); // a misspelled name
   const groups = new Map();
   for (const sale of fits) {
     const key = saleKey(sale);

@@ -68,5 +68,7 @@ export function addSports(cards, query, sets = {}) {
   // Most searches are for one player, so unclear cards follow when the rest agree.
   const main = leader(cards.map((c) => c.sport).filter(Boolean));
   if (main && main.share >= 0.98) for (const card of cards) card.sport ||= main.sport;
+  // Graded sales of Pokémon and other games turn up here too, so name the sport only when known.
+  for (const card of cards) card.gameName = card.sport ? (card.sport === 'ufc' ? 'UFC' : card.sport.replace(/^./, (l) => l.toUpperCase())) : 'Past sales';
   return cards;
 }

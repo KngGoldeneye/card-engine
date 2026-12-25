@@ -74,14 +74,16 @@ export function setupVoice(button, status, onHeard) {
       onHeard(parseSpeech(said));
     };
     rec.onerror = (e) => {
+      if (e.error === 'aborted') return; // stopped on purpose
       status.textContent = e.error === 'not-allowed'
         ? 'Microphone is blocked. Allow it in your browser settings, then try again.'
+        : ['network', 'service-not-allowed'].includes(e.error) ? 'Voice search is not available in this browser right now. Type your search instead.'
         : 'Did not catch that. Press the microphone and try again.';
     };
     rec.onend = stop;
     active = rec;
     button.setAttribute('aria-pressed', 'true');
     status.textContent = 'Listening… try “Charizard under 50 dollars”';
-    rec.start();
+    try { rec.start(); } catch { stop(); status.textContent = 'Could not start the microphone. Try again.'; }
   });
 }

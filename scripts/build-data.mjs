@@ -107,7 +107,9 @@ for (const category of categories) {
   if (id !== MAGIC) games.push([id, category.displayName]);
   for (const [list, index] of [[rows, shards], [sealed, sealedShards]]) {
     for (const row of list) {
-      for (const key of shardKeys(row[0])) {
+      // Codes such as OP05-119 can be searched too.
+      const code = /^[a-z]{2}/i.test(row[3]) ? row[3] : '';
+      for (const key of shardKeys(`${row[0]} ${code}`)) {
         if (!index.has(key)) index.set(key, []);
         index.get(key).push(row);
       }

@@ -5,6 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Card Engine: trading card prices</title>
   <meta name="description" content="Look up trading card prices by name or by voice.">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <meta name="theme-color" content="#17493c">
+  <meta property="og:title" content="Card Engine">
+  <meta property="og:description" content="Find out what your trading cards are worth: Pokémon, Magic, Yu-Gi-Oh!, sports and more.">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="https://knggoldeneye.github.io/card-engine/share.png">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Albert+Sans:wght@400;500;700&family=Anybody:wdth,wght@50..150,500..900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
@@ -25,7 +32,7 @@
         <h1>What’s your card worth?</h1>
         <form id="search" role="search">
           <div class="bar">
-            <input id="query" type="search" placeholder="Card name" aria-label="Card name" autocomplete="off">
+            <input id="query" type="search" placeholder="Card, player, set or box" aria-label="Search for a card, player, set or box" autocomplete="off">
             <button type="button" id="mic" aria-pressed="false" aria-label="Search by voice" title="Search by voice">
               <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
             </button>
@@ -37,8 +44,9 @@
       <button type="button" id="holder" class="holder" hidden></button>
     </section>
 
-    <div class="filters" role="group" aria-label="Filters">
-      <label>Show <select id="kind">
+    <button type="button" id="show-filters" class="show-filters" aria-expanded="false" aria-controls="filters">Filters</button>
+    <div id="filters" class="filters" role="group" aria-label="Filters">
+      <label>Show <select id="kind" class="wide">
         <option value="all">Cards, boxes and packs</option>
         <option value="cards">Cards only</option>
         <option value="sealed">Boxes and packs only</option>
@@ -63,8 +71,8 @@
       </label>
       <label class="game-only"><span id="rarity-name">Rarity</span> <select id="rarity"><option value="">Any rarity</option></select></label>
       <label class="game-only">Set <select id="set"><option value="">Any set</option></select></label>
-      <label>Sort by <select id="sort"><option value="high">Price, high to low</option><option value="low">Price, low to high</option><option value="name">Name</option></select></label>
-      <label class="check game-only"><input id="priced" type="checkbox"> Only cards with a price</label>
+      <label>Sort by <select id="sort" class="wide"><option value="high">Price, high to low</option><option value="low">Price, low to high</option><option value="name">Name</option></select></label>
+      <label class="check game-only"><input id="priced" type="checkbox"> Only with a price</label>
       <button type="button" id="clear">Clear filters</button>
     </div>
 
@@ -93,7 +101,7 @@
           <option value="BGS">Beckett (BGS)</option>
           <option value="SGC">SGC</option>
         </select>
-      </label>
+        </label>
       </div>
       <div id="sports-links" class="sports-links">
         <a id="sports-guide" class="main" target="_blank" rel="noopener"><strong>See prices and history</strong><span>Every matching card, on SportsCardsPro</span></a>
