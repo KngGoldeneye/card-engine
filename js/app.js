@@ -29,7 +29,7 @@ function el(tag, props = {}, ...children) {
 }
 
 const picture = (card, src) => {
-  const frame = el('span', { className: 'art' }, el('span', { className: 'art-name', textContent: card.name }));
+  const frame = el('span', { className: card.sealed ? 'art whole' : 'art' }, el('span', { className: 'art-name', textContent: card.name }));
   if (src) {
     const img = el('img', { src, alt: '', loading: 'lazy', decoding: 'async' });
     img.addEventListener('error', () => img.remove());
@@ -356,7 +356,9 @@ function render() {
 
   const query = $('query').value.trim();
   const other = game === 'other';
-  let message = `${list.length.toLocaleString()} ${list.length === 1 ? 'card' : 'cards'}`;
+  const boxes = list.filter((c) => c.sealed).length;
+  const count = (n, one, many) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
+  let message = [list.length - boxes || !boxes ? count(list.length - boxes, 'card', 'cards') : '', boxes ? count(boxes, 'box or pack', 'boxes and packs') : ''].filter(Boolean).join(' and ');
   if (!query) message = `Most valuable right now: ${message}`;
   if (sold && list.length) {
     const unclear = sport ? cards.filter((c) => !c.sport).length : 0;
@@ -376,7 +378,7 @@ function render() {
   $('count').textContent = message;
   for (const node of document.querySelectorAll('.game-only')) node.hidden = other && !cards.length;
   $('sport-box').hidden = !other && !sold && $('sports').hidden;
-  $('rarity-name').textContent = sold ? 'Grade' : 'Rarity';
+  $('rarity-name').textContent = $('kind').value === 'sealed' ? 'Type' : sold ? 'Grade' : 'Rarity';
 
   $('again').hidden = !failed.length;
   $('elsewhere').hidden = !query || sports;
@@ -385,11 +387,15 @@ function render() {
   $('pricecharting').href = `https://www.pricecharting.com/search-products?q=${encodeURIComponent(query)}&type=prices`;
 }
 
+/** With no search, "all" lists cards: cases of boxes would crowd out the top cards. */
+const shownKind = (query) => (query || $('kind').value !== 'all' ? $('kind').value : 'cards');
+
 async function run() {
   const ticket = ++latest;
   const query = $('query').value.trim();
   const params = new URLSearchParams();
   if (query) params.set('q', query);
+  if ($('kind').value !== 'all') params.set('show', $('kind').value);
   if (game) params.set('game', game);
   history.replaceState(null, '', params.size ? `?${params}` : location.pathname);
 
@@ -398,11 +404,11 @@ async function run() {
   $('again').hidden = true;
   clearTimeout(slow);
   slow = setTimeout(() => { $('count').textContent = 'Still searching. Popular players can take up to 30 seconds the first time.'; }, 4000);
-  const found = await search(query, game, names);
+  const found = await search(query, game, names, shownKind(query));
   if (ticket !== latest) return; // a newer search has started
   ({ cards, failed, limited = false } = found);
   clearTimeout(slow);
-  fillOptions($('rarity'), cards.map((c) => c.rarity), cards.some((c) => c.sales) ? 'Any grade' : 'Any rarity');
+  fillOptions($('rarity'), cards.map((c) => c.rarity), $('kind').value === 'sealed' ? 'Any type' : cards.some((c) => c.sales) ? 'Any grade' : 'Any rarity');
   fillOptions($('set'), cards.map((c) => c.set), 'Any set');
   render();
 }
@@ -424,6 +430,7 @@ async function start() {
   setupVoice($('mic'), $('heard'), heard);
 
   $('search').addEventListener('submit', (e) => { e.preventDefault(); $('heard').textContent = ''; run(); });
+  $('kind').addEventListener('change', () => { $('rarity').value = ''; $('set').value = ''; run(); });
   $('game').addEventListener('change', () => chooseGame($('game').value === 'more' ? '' : $('game').value));
   for (const id of ['min', 'max', 'rarity', 'set', 'sort', 'priced', 'grade', 'sport']) {
     $(id).addEventListener('input', render);
@@ -434,7 +441,9 @@ async function start() {
     $('grade').value = '';
     $('sport').value = '';
     $('sort').value = 'high';
-    render();
+    if ($('kind').value === 'all') { render(); return; }
+    $('kind').value = 'all';
+    run();
   });
   $('again').addEventListener('click', run);
   $('prev').addEventListener('click', () => turnPage(-1));
@@ -451,6 +460,7 @@ async function start() {
     if (data?.updated) $('updated').textContent = `Last price update: ${new Date(data.updated).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}.`;
   } catch { /* the search reports the failure */ }
   const tabNames = new Map(TABS);
+  names.set(1, 'Magic');
   for (const [id, name] of games) names.set(id, tabNames.get(String(id)) ?? name);
   const options = [['', 'All games'], ['magic', 'Magic: The Gathering'],
     ...games.map(([id, name]) => [String(id), name]), ['other', 'Sports and other cards']];
@@ -466,6 +476,7 @@ async function start() {
 
   const params = new URLSearchParams(location.search);
   $('query').value = params.get('q') ?? '';
+  if (['cards', 'sealed'].includes(params.get('show'))) $('kind').value = params.get('show');
   if (options.some(([v]) => v === params.get('game'))) game = params.get('game');
   run();
 }

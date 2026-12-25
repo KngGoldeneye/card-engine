@@ -1,4 +1,4 @@
-import { matches, queryShard } from './search.js';
+import { matches, queryShard, words } from './search.js';
 import { salesReady, sportsCards } from './sales.js';
 
 const cache = new Map();
@@ -30,6 +30,18 @@ function fromRow([name, game, set, number, rarity, prices, id], names) {
 }
 
 /** Every game except Magic, from the daily snapshot. */
+async function sealedProducts(query, game, names) {
+  // Shoppers type the game too, as in "pokemon booster box", but product names leave it out.
+  const inGame = new Set([...names.values()].flatMap(words));
+  const own = words(query).filter((w) => !inGame.has(w)).join(' ');
+  const shard = queryShard(own) ?? queryShard(query);
+  const id = game === 'magic' ? '1' : game;
+  const file = shard ? `data/sealed/search/${shard}.json` : `data/sealed/top/${id || 'all'}.json`;
+  return ((await getJSON(file)) ?? [])
+    .filter((r) => (!id || String(r[1]) === id) && matches(`${r[0]} ${r[2]} ${names.get(r[1]) ?? ''}`, query))
+    .map((r) => ({ ...fromRow(r, names), sealed: true }));
+}
+
 async function snapshot(query, game, names) {
   const shard = queryShard(query);
   const file = shard ? `data/search/${shard}.json` : `data/top/${game || 'all'}.json`;
@@ -59,15 +71,17 @@ async function magic(query) {
 }
 
 /** Returns { cards, failed } so one broken source does not blank the page. */
-export async function search(query, game, names) {
+export async function search(query, game, names, kind = 'all') {
   const jobs = [];
-  if (game !== 'magic' && game !== 'other') jobs.push(['the daily price snapshot', snapshot(query, game, names)]);
-  if (game === 'magic' || !game) jobs.push(['Magic prices', magic(query)]);
-  if (game === 'other' && salesReady()) jobs.push(['sports sales', sportsCards(query)]);
+  const cardsToo = kind !== 'sealed';
+  if (kind !== 'cards' && game !== 'other') jobs.push(['boxes and packs', sealedProducts(query, game, names)]);
+  if (cardsToo && game !== 'magic' && game !== 'other') jobs.push(['the daily price snapshot', snapshot(query, game, names)]);
+  if (cardsToo && (game === 'magic' || !game)) jobs.push(['Magic prices', magic(query)]);
+  if (game === 'other' && salesReady()) jobs.push(['sports sales', sportsCards(query, kind)]);
   const settled = await Promise.allSettled(jobs.map((j) => j[1]));
   // A name no card game knows is probably a player. Asking only then saves the
   // monthly allowance of sports searches.
-  if (!game && query && salesReady() && settled.every((s) => s.status === 'fulfilled' && !s.value.length)) return search(query, 'other', names);
+  if (!game && query && salesReady() && settled.every((s) => s.status === 'fulfilled' && !s.value.length)) return search(query, 'other', names, kind);
   return {
     cards: settled.flatMap((s) => (s.status === 'fulfilled' ? s.value : [])),
     failed: jobs.filter((_, i) => settled[i].status === 'rejected').map((j) => j[0]),

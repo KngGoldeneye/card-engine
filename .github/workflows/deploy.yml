@@ -57,11 +57,14 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: data
-          key: prices-${{ steps.prices.outputs.updated }}-${{ hashFiles('scripts/build-data.mjs', 'js/search.js') }}
-      - if: steps.cache.outputs.cache-hit != 'true'
+          key: prices-${{ steps.prices.outputs.updated }}-${{ hashFiles('scripts/build-data.mjs', 'js/search.js', 'js/sealed.js') }}
+          # A change to the build waits for the next day's prices, so that one
+          # day is never downloaded twice.
+          restore-keys: prices-${{ steps.prices.outputs.updated }}-
+      - if: steps.cache.outputs.cache-matched-key == ''
         run: npm run data
       # Saved right away, so a failed publish does not cost another download.
-      - if: steps.cache.outputs.cache-hit != 'true'
+      - if: steps.cache.outputs.cache-matched-key == ''
         uses: actions/cache/save@v4
         with:
           path: data
@@ -79,6 +82,8 @@ jobs:
         with:
           path: .history
           key: ${{ steps.past.outputs.cache-primary-key }}
+      # Boxes and packs for days saved before the build listed them.
+      - run: test -d data/sealed || tar -C data -xzf sealed-seed.tar.gz
       - run: mkdir _site && cp -r index.html styles.css sports-sets.json js data _site/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

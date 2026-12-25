@@ -2,6 +2,7 @@
 import { SPORTS_API } from './config.js';
 import { matches, words } from './search.js';
 import { plainQuery } from './ebay.js';
+import { isSealedSale, sealedKey } from './sealed.js';
 import { addSports } from './sport-of.js';
 
 export const salesReady = (api = SPORTS_API) => Boolean(api);
@@ -20,7 +21,7 @@ function daily(sales) {
   return [...days].sort(([a], [b]) => a.localeCompare(b)).map(([date, prices]) => ({ date, price: Number(middle(prices).toFixed(2)) }));
 }
 
-const JUNK = /\b(reprints?|rp|custom|proxy|digital|lots?|bundle|facsimile|novelty|you pick|pick your|complete set|box break|case break|sealed|hobby box|art card)\b/i;
+const JUNK = /\b(reprints?|rp|custom|proxy|digital|lots?|facsimile|novelty|you pick|pick your|complete set|(?:box|case|group|pack|player|team) breaks?|random team|art card|empty)\b/i;
 // Words that make two cards with the same number different cards.
 const VARIANT = /^(silver|gold|golden|red|blue|green|purple|orange|pink|black|white|yellow|bronze|platinum|teal|aqua|sepia|rainbow|foil|refractor|xfractor|superfractor|holo|holographic|prizm|prizms|wave|shimmer|mojo|lava|ice|cracked|disco|scope|velocity|hyper|ultraviolet|acetate|exclusive|exclusives|clear|cut|canvas|auto|autos|autograph|autographed|autographs|signed|signature|signatures|patch|jersey|relic|memorabilia|printing|plate|sticker|variation|jumbo|oversized|mini|error|topps|bowman|panini|fleer|donruss|leaf|score|hoops|skybox|chrome|select|mosaic|optic|sapphire|update|mvp|spx|artifacts|opc|authentic|star)$/;
 const SAME = { autos: 'auto', autograph: 'auto', autographed: 'auto', autographs: 'auto', signed: 'auto', signature: 'auto', signatures: 'auto', holographic: 'holo', prizms: 'prizm', exclusives: 'exclusive', golden: 'gold' };
@@ -39,6 +40,7 @@ const numberOf = (title) => title.match(/#\s?([a-z]{0,4}-?\d+[a-z]?)\b(?!\s?\/)/
  * are matched on year, card number, print run and variant words from the title.
  */
 export function saleKey(sale) {
+  if (isSealedSale(sale.title)) return `sealed|${sealedKey(sale.title)}`;
   const grade = gradeOf(sale);
   if (sale.card) return [sale.card.id, sale.parallel ?? '', grade].join('|');
   const title = sale.title.toLowerCase().replace(/ultra[\s-]violet/g, 'ultraviolet').replace(/upper deck/g, 'upperdeck');
@@ -63,13 +65,15 @@ export function cardsFromSales(sales, query) {
   return [...groups].map(([key, group]) => {
     const recent = [...group].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
     const [last] = recent;
-    const grade = gradeOf(last);
+    const sealed = isSealedSale(last.title);
+    const grade = sealed ? 'Box or pack' : gradeOf(last);
     const image = safe(recent.find((s) => safe(s.image))?.image);
-    const name = last.card ? [last.card.name, last.parallel].filter(Boolean).join(', ') : last.title;
-    const wanted = last.card ? `${last.card.name} ${last.card.set.replace(/ Base Set$/, '')} ${last.parallel ?? ''} ${last.card.number}` : last.title;
+    const name = last.card && !sealed ? [last.card.name, last.parallel].filter(Boolean).join(', ') : last.title;
+    const wanted = last.card && !sealed ? `${last.card.name} ${last.card.set.replace(/ Base Set$/, '')} ${last.parallel ?? ''} ${last.card.number}` : last.title;
     return {
       key, name,
-      set: last.card?.set ?? '', number: last.card?.number ?? '', rarity: grade,
+      sealed,
+      set: (!sealed && last.card?.set) || '', number: (!sealed && last.card?.number) || '', rarity: grade,
       // The middle of the latest three sales, so one odd sale does not set the price.
       prices: [[`${grade}, typical recent sale`, Number(middle(recent.slice(0, 3).map((s) => s.price)).toFixed(2))]],
       game: 'other', gameName: 'Sports',
@@ -117,11 +121,12 @@ export async function olderSales(card) {
   card.history = { [card.rarity]: daily(card.found) };
 }
 
-export async function sportsCards(query) {
+export async function sportsCards(query, kind = 'all') {
   const q = plainQuery(query);
   if (q.length < 3) return [];
-  const [sales, sets] = await Promise.all([askHelper(q), loadSets().catch(() => ({}))]);
-  return addSports(cardsFromSales(sales, q), q, sets);
+  const [sales, sets] = await Promise.all([askHelper(kind === 'sealed' && !/\b(box|pack|case|sealed)/i.test(q) ? `${q} sealed box` : q), loadSets().catch(() => ({}))]);
+  const found = cardsFromSales(sales, q).filter((c) => kind === 'all' || c.sealed === (kind === 'sealed'));
+  return addSports(found, q, sets);
 }
 
 const plainName = (card) => card.name.replace(/[([][^)\]]*[)\]]/g, ' ').replace(/\s-\s+[\w/-]*\d[\w/-]*\s*$/, ' ');
@@ -129,6 +134,7 @@ const bare = (w) => w.replace(/^0+(?=\d)/, '');
 
 /** "Charizard - 004/102 (Holo)" becomes "Charizard 4/102", the way sellers write it. */
 export const listingQuery = (card) => card.wanted
+  ?? (card.sealed ? plainQuery(`${card.name} ${card.gameName}`).slice(0, 100) : null)
   ?? plainQuery([plainName(card), [...specials(card.name)].join(' '), (card.gameName !== 'Magic' && card.number?.replace(/\b0+(?=\d)/g, '')) || `${card.set} ${card.gameName}`].join(' ')).slice(0, 100);
 
 // Special versions share a number with the ordinary card but not its price.
@@ -160,7 +166,8 @@ export function sortListings(listings, card) {
     if (card.key) return saleKey(l) === card.key || known.has(byTitle(l));
     if (copies.test(l.title) && !copies.test(`${card.name} ${card.set}`)) return false;
     if (foreign.test(l.title) && !/japan/i.test(card.gameName)) return false;
-    if (!sameVersion(l.title, card)) return false;
+    if (card.sealed) return words(card.name).every((w) => words(l.title).includes(w)) && /case/i.test(l.title) === /case/i.test(card.name);
+    if (isSealedSale(l.title) || !sameVersion(l.title, card)) return false;
     const title = words(l.title).map(bare);
     // Magic sellers name the set instead of the card number.
     return [...name, ...(card.gameName === 'Magic' ? setWords : number)].every((w) => title.includes(w));

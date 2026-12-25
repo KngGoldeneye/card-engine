@@ -156,6 +156,7 @@ option { background: Canvas; color: CanvasText; }
 .pocket .art { transition: translate .2s ease-out; }
 .pocket .sticker { align-self: flex-end; margin: -1.1rem -.4rem .4rem 0; position: relative; }
 .pocket strong { font-size: .925rem; line-height: 1.25; overflow-wrap: anywhere; }
+.art.whole img { object-fit: contain; background: #fff; }
 .empty .art { background: none; }
 .empty .sleeve { opacity: .55; }
 

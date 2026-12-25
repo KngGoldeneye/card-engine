@@ -3,6 +3,7 @@
 Look up trading card prices by name or by voice.
 
 - Search every card game in TCGplayer's catalogue (Pokémon, Yu-Gi-Oh!, Lorcana, One Piece and many more), plus Magic from Scryfall. Both sources update prices once a day
+- Search booster boxes, packs, tins and decks as well as single cards
 - Filter by game, price, rarity and set
 - See each card's past prices on a graph, or look up its price on a date (card games, from February 2024)
 - Find sports sets and open their prices and history on SportsCardsPro
