@@ -40,6 +40,22 @@
     <div class="filters" role="group" aria-label="Filters">
       <label>Lowest price <input id="min" type="number" min="0" step="any" inputmode="decimal" placeholder="$0"></label>
       <label>Highest price <input id="max" type="number" min="0" step="any" inputmode="decimal" placeholder="Any"></label>
+      <label id="sport-box" hidden>Sport
+        <select id="sport">
+          <option value="">All sports</option>
+          <option value="basketball">Basketball</option>
+          <option value="baseball">Baseball</option>
+          <option value="football">Football</option>
+          <option value="hockey">Hockey</option>
+          <option value="soccer">Soccer</option>
+          <option value="wrestling">Wrestling</option>
+          <option value="ufc">MMA and UFC</option>
+          <option value="boxing">Boxing</option>
+          <option value="golf">Golf</option>
+          <option value="tennis">Tennis</option>
+          <option value="racing">Racing</option>
+        </select>
+      </label>
       <label class="game-only"><span id="rarity-name">Rarity</span> <select id="rarity"><option value="">Any rarity</option></select></label>
       <label class="game-only">Set <select id="set"><option value="">Any set</option></select></label>
       <label>Sort by <select id="sort"><option value="high">Price, high to low</option><option value="low">Price, low to high</option><option value="name">Name</option></select></label>
@@ -62,22 +78,6 @@
       <h2 id="sports-title"></h2>
       <p id="sports-help"></p>
       <div class="sports-options">
-      <label>Sport
-        <select id="sport">
-          <option value="">All sports</option>
-          <option value="basketball">Basketball</option>
-          <option value="baseball">Baseball</option>
-          <option value="football">Football</option>
-          <option value="hockey">Hockey</option>
-          <option value="soccer">Soccer</option>
-          <option value="wrestling">Wrestling</option>
-          <option value="ufc">MMA and UFC</option>
-          <option value="boxing">Boxing</option>
-          <option value="golf">Golf</option>
-          <option value="tennis">Tennis</option>
-          <option value="racing">Racing</option>
-        </select>
-      </label>
       <label id="grade-box">Grade
         <select id="grade">
           <option value="">Any</option>

@@ -1,7 +1,7 @@
 import { applyFilters, sortCards, bestPrice, queryShard } from './search.js';
 import { search, loadGames } from './sources.js';
 import { plainQuery, sportsLink } from './ebay.js';
-import { olderSales, salesReady } from './sales.js';
+import { loadSets, olderSales, salesReady } from './sales.js';
 import { findSets, searchLink, sportLink } from './sports.js';
 import { drawGraph, inRange, loadHistory, longDate, priceOn } from './history.js';
 import { setupTheme } from './theme.js';
@@ -246,7 +246,6 @@ function openCard(card) {
 
 const liveLink = (q) => `https://www.ebay.com/sch/i.html?_nkw=${encodeURIComponent(plainQuery(q))}`;
 
-let sportSets = null;
 let setsShown = 0;
 let setsFor = '';
 
@@ -259,9 +258,8 @@ async function drawSets(query, sport, more = false) {
   let found = [];
   if (query || sport) {
     try {
-      sportSets ??= await (await fetch('sports-sets.json')).json();
-      found = findSets(sportSets, query, sport);
-    } catch { sportSets = null; }
+      found = findSets(await loadSets(), query, sport);
+    } catch { /* the buttons above still work */ }
   }
   if (key !== setsFor) return; // a newer search has started
   $('sets-title').hidden = !found.length;
@@ -309,7 +307,9 @@ function fillOptions(select, values, all) {
 
 function render() {
   page = 0;
-  list = sortCards(applyFilters(cards, {
+  const sold = cards.some((c) => c.sales);
+  const sport = sold ? $('sport').value : '';
+  list = sortCards(applyFilters(sport ? cards.filter((c) => c.sport === sport) : cards, {
     min: numberOrNull($('min')), max: numberOrNull($('max')),
     rarity: $('rarity').value, set: $('set').value, pricedOnly: $('priced').checked,
   }), $('sort').value);
@@ -321,8 +321,11 @@ function render() {
   const other = game === 'other';
   let message = `${list.length.toLocaleString()} ${list.length === 1 ? 'card' : 'cards'}`;
   if (!query) message = `Most valuable right now: ${message}`;
-  const sold = cards.some((c) => c.sales);
-  if (sold && list.length) message = `${message} from past sales, by CardSight AI`;
+  if (sold && list.length) {
+    const unclear = sport ? cards.filter((c) => !c.sport).length : 0;
+    message = `${message} from past sales, by CardSight AI`;
+    if (unclear) message += `. ${unclear.toLocaleString()} more did not say which sport; choose All sports to see them.`;
+  }
   if (!list.length) message = cards.length
     ? 'No cards fit these filters. Clear a filter to see more.'
     : 'No cards found. Check the spelling or choose a different game.';
@@ -334,6 +337,7 @@ function render() {
       : other ? '' : `No card game has a card called “${query}”. If it is a sports card, look it up here:`;
   $('count').textContent = message;
   for (const node of document.querySelectorAll('.game-only')) node.hidden = other && !cards.length;
+  $('sport-box').hidden = !other && !sold && $('sports').hidden;
   $('rarity-name').textContent = sold ? 'Grade' : 'Rarity';
 
   $('elsewhere').hidden = !query || sports;

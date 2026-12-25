@@ -57,7 +57,9 @@ export default {
     try {
       // Auctions are completed sales; Buy It Now records are only asking prices.
       const params = new URLSearchParams({ q: query, listing_type: 'auction', limit: '500' });
-      const res = await fetch(`${API}?${params}`, { headers: { 'X-API-Key': env.CARDSIGHT_API_KEY.trim() } });
+      const search = () => fetch(`${API}?${params}`, { headers: { 'X-API-Key': env.CARDSIGHT_API_KEY.trim() } });
+      let res = await search();
+      if (res.status >= 500) res = await search(); // brief outages usually pass at once
       if (res.status === 429 || res.status === 402) return reply({ error: 'The search allowance is used up' }, 429, origin);
       if (!res.ok) throw new Error(`CardSight answered ${res.status}`);
       const body = { sales: ((await res.json()).results ?? []).filter((r) => r.price > 0 && r.title).map(trim) };

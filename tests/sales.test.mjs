@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../worker/src/index.js';
+import { addSports } from '../js/sport-of.js';
 import { cardsFromSales, gradeOf, saleKey } from '../js/sales.js';
 
 const SITE = 'https://knggoldeneye.github.io';
@@ -67,4 +68,12 @@ test('grades are read from titles', () => {
   assert.equal(gradeOf({ title: 'Fleer Sticker #8 PSA 10 GEM MINT' }), 'PSA 10');
   assert.equal(gradeOf({ title: 'Jordan BGS Gem Mint 9.5' }), 'BGS 9.5');
   assert.equal(gradeOf({ title: 'Celebrini RC 10/100' }), 'Ungraded');
+});
+
+test('cards get their sport from titles, sets and the rest of the search', () => {
+  const card = (title, set = '') => ({ found: [{ title }], set });
+  const sports = (cards, query = 'x', sets) => addSports(cards, query, sets).map((c) => c.sport);
+  assert.deepEqual(sports([card('Bo Jackson Royals RC'), card('Bo Jackson Raiders'), card('Bo Jackson 1/1')], 'bo jackson'), ['baseball', 'football', '']);
+  assert.deepEqual(sports([card('Celebrini', '2024-25 Upper Deck The Cup Base Set'), card('Celebrini auto')], 'celebrini', { hockey: ['2024-upper-deck-the-cup'] }), ['hockey', 'hockey']);
+  assert.deepEqual(sports([card('Magic Johnson 1980')], 'magic johnson'), ['']);
 });

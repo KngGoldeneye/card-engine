@@ -2,6 +2,7 @@
 import { SPORTS_API } from './config.js';
 import { matches, words } from './search.js';
 import { plainQuery } from './ebay.js';
+import { addSports } from './sport-of.js';
 
 export const salesReady = (api = SPORTS_API) => Boolean(api);
 
@@ -83,6 +84,17 @@ export function cardsFromSales(sales, query) {
   });
 }
 
+let sets = null;
+/** Every known sports set, by sport. Fetched once. */
+export function loadSets() {
+  sets ??= fetch('sports-sets.json').then((res) => {
+    if (!res.ok) throw new Error(`${res.status} from sports-sets.json`);
+    return res.json();
+  });
+  sets.catch(() => { sets = null; });
+  return sets;
+}
+
 async function askHelper(query) {
   const res = await fetch(`${SPORTS_API}/sales?${new URLSearchParams({ q: query.slice(0, 100) })}`);
   if (!res.ok) throw new Error(`sports helper answered ${res.status}`);
@@ -101,5 +113,6 @@ export async function olderSales(card) {
 export async function sportsCards(query) {
   const q = plainQuery(query);
   if (q.length < 3) return [];
-  return cardsFromSales(await askHelper(q), q);
+  const [sales, sets] = await Promise.all([askHelper(q), loadSets().catch(() => ({}))]);
+  return addSports(cardsFromSales(sales, q), q, sets);
 }
