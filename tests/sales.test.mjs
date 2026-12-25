@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../worker/src/index.js';
 import { addSports } from '../js/sport-of.js';
-import { cardsFromSales, gradeOf, saleKey } from '../js/sales.js';
+import { askHelper, cardsFromSales, gradeOf, saleKey } from '../js/sales.js';
 
 const SITE = 'https://knggoldeneye.github.io';
 const env = { ALLOWED_ORIGINS: SITE, CARDSIGHT_API_KEY: 'secret-key' };
@@ -76,4 +76,16 @@ test('cards get their sport from titles, sets and the rest of the search', () =>
   assert.deepEqual(sports([card('Bo Jackson Royals RC'), card('Bo Jackson Raiders'), card('Bo Jackson 1/1')], 'bo jackson'), ['baseball', 'football', '']);
   assert.deepEqual(sports([card('Celebrini', '2024-25 Upper Deck The Cup Base Set'), card('Celebrini auto')], 'celebrini', { hockey: ['2024-upper-deck-the-cup'] }), ['hockey', 'hockey']);
   assert.deepEqual(sports([card('Magic Johnson 1980')], 'magic johnson'), ['']);
+});
+
+test('a failed search is tried again, a used-up allowance is not', async () => {
+  const answers = (...list) => { let n = 0; globalThis.fetch = async () => { const a = list[n]; n += 1; if (!a) throw new Error('offline'); return Response.json({ sales: [] }, { status: a }); }; return () => n; };
+  let calls = answers(502, 200);
+  assert.deepEqual(await askHelper('x', 0), []);
+  assert.equal(calls(), 2);
+  calls = answers(429);
+  await assert.rejects(askHelper('x', 0), (e) => e.limited);
+  assert.equal(calls(), 1);
+  answers(502, null);
+  await assert.rejects(askHelper('x', 0));
 });

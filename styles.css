@@ -157,6 +157,7 @@ option { background: Canvas; color: CanvasText; }
 
 .turn { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .75rem 1.25rem; margin-top: 1.25rem; }
 .turn p { margin: 0; min-width: 9rem; text-align: center; }
+#again { background: var(--sticker); color: #000; border: 0; border-radius: .4rem; padding: .55rem 1.1rem; font-weight: 700; margin-bottom: 1rem; }
 .count { margin: 0 0 1rem; max-width: 70ch; }
 .elsewhere { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; margin-block: 2rem 0; }
 

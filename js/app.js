@@ -15,10 +15,12 @@ const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' 
 const names = new Map();
 let cards = [];
 let failed = [];
+let limited = false;
 let game = '';
 let page = 0;
 let list = [];
 let latest = 0;
+let slow = 0;
 
 function el(tag, props = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
@@ -332,7 +334,8 @@ function render() {
   if (query && !queryShard(query)) message = 'Type at least two letters.';
   if (failed.length) message += ` Could not load ${failed.join(' or ')}. Search again in a minute.`;
   const sports = drawSports(query, other);
-  if (sports && !cards.length) message = failed.length ? `Could not load ${failed.join(' or ')}. The links below still work.`
+  if (sports && !cards.length) message = limited ? 'Too many sports searches for now. Wait a minute and try again. If it keeps happening, this month’s free searches are used up; the links below still work.'
+    : failed.length ? `Could not load ${failed.join(' or ')} this time. Try again, or use the links below.`
     : query && salesReady() ? 'No sales found on Card Engine. Try fewer words, or look here:'
       : other ? '' : `No card game has a card called “${query}”. If it is a sports card, look it up here:`;
   $('count').textContent = message;
@@ -340,6 +343,7 @@ function render() {
   $('sport-box').hidden = !other && !sold && $('sports').hidden;
   $('rarity-name').textContent = sold ? 'Grade' : 'Rarity';
 
+  $('again').hidden = !failed.length;
   $('elsewhere').hidden = !query || sports;
   $('live').href = liveLink(`${query} card`);
   $('ebay').href = soldLink(`${query} card`);
@@ -356,9 +360,13 @@ async function run() {
 
   markTab();
   $('count').textContent = 'Searching…';
+  $('again').hidden = true;
+  clearTimeout(slow);
+  slow = setTimeout(() => { $('count').textContent = 'Still searching. Popular players can take up to 30 seconds the first time.'; }, 4000);
   const found = await search(query, game, names);
   if (ticket !== latest) return; // a newer search has started
-  ({ cards, failed } = found);
+  ({ cards, failed, limited = false } = found);
+  clearTimeout(slow);
   fillOptions($('rarity'), cards.map((c) => c.rarity), cards.some((c) => c.sales) ? 'Any grade' : 'Any rarity');
   fillOptions($('set'), cards.map((c) => c.set), 'Any set');
   render();
@@ -393,6 +401,7 @@ async function start() {
     $('sort').value = 'high';
     render();
   });
+  $('again').addEventListener('click', run);
   $('prev').addEventListener('click', () => turnPage(-1));
   $('next').addEventListener('click', () => turnPage(1));
   setupHolder();

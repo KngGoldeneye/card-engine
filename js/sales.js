@@ -95,9 +95,15 @@ export function loadSets() {
   return sets;
 }
 
-async function askHelper(query) {
-  const res = await fetch(`${SPORTS_API}/sales?${new URLSearchParams({ q: query.slice(0, 100) })}`);
-  if (!res.ok) throw new Error(`sports helper answered ${res.status}`);
+/** The first search for a popular player can time out, and then work a moment later. */
+export async function askHelper(query, pause = 1500) {
+  const ask = () => fetch(`${SPORTS_API}/sales?${new URLSearchParams({ q: query.slice(0, 100) })}`).catch(() => null);
+  let res = await ask();
+  if (!res || res.status >= 500) {
+    await new Promise((r) => setTimeout(r, pause));
+    res = await ask();
+  }
+  if (!res?.ok) throw Object.assign(new Error(`sports helper answered ${res?.status}`), { limited: res?.status === 429 });
   return (await res.json()).sales;
 }
 

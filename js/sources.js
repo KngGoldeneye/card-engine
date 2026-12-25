@@ -71,5 +71,6 @@ export async function search(query, game, names) {
   return {
     cards: settled.flatMap((s) => (s.status === 'fulfilled' ? s.value : [])),
     failed: jobs.filter((_, i) => settled[i].status === 'rejected').map((j) => j[0]),
+    limited: settled.some((s) => s.reason?.limited),
   };
 }
