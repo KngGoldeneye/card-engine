@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../worker/src/index.js';
 import { addSports } from '../js/sport-of.js';
-import { askHelper, cardsFromSales, gradeOf, listingQuery, saleKey, sortListings } from '../js/sales.js';
+import { askHelper, cardsFromSales, gradeOf, listingQuery, sameVersion, saleKey, sortListings } from '../js/sales.js';
 
 const SITE = 'https://knggoldeneye.github.io';
 const env = { ALLOWED_ORIGINS: SITE, CARDSIGHT_API_KEY: 'secret-key' };
@@ -116,4 +116,14 @@ test('a sports listing is matched by how earlier sellers described the card', ()
   const l = (title, price) => ({ title, price, grade: null, auction: false, date: null, url: 'https://e' });
   const { buy } = sortListings([l('2024-25 Upper Deck Macklin Celebrini #451 RC PSA 10 GEM', 2000), l('2024-25 Upper Deck Silver Foil Macklin Celebrini PSA 10 #451', 9000)], card);
   assert.deepEqual(buy.map((x) => x.price), [2000]);
+});
+
+test('special versions are not mixed with the ordinary card', () => {
+  const gold = { name: 'Monkey.D.Luffy (119) (SP) (Gold)', set: 'OP11: A Fist of Divine Speed', rarity: 'SEC' };
+  const plain = { name: 'Monkey.D.Luffy (119)', set: 'OP05', rarity: 'SEC' };
+  assert.equal(sameVersion('Monkey.D.Luffy OP05-119 SEC NM', gold), false);
+  assert.equal(sameVersion('Monkey D Luffy OP05-119 SP Gold OP11', gold), true);
+  assert.equal(sameVersion('Monkey.D.Luffy OP05-119 SEC NM', plain), true);
+  assert.equal(sameVersion('Monkey.D.Luffy OP05-119 Parallel Alt Art', plain), false);
+  assert.equal(sameVersion('Luffy 119 Alternate Art', { ...plain, name: 'Luffy (119) (Alternate Art)' }), true);
 });

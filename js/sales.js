@@ -129,7 +129,21 @@ const bare = (w) => w.replace(/^0+(?=\d)/, '');
 
 /** "Charizard - 004/102 (Holo)" becomes "Charizard 4/102", the way sellers write it. */
 export const listingQuery = (card) => card.wanted
-  ?? plainQuery([plainName(card), (card.gameName !== 'Magic' && card.number?.replace(/\b0+(?=\d)/g, '')) || `${card.set} ${card.gameName}`].join(' ')).slice(0, 100);
+  ?? plainQuery([plainName(card), [...specials(card.name)].join(' '), (card.gameName !== 'Magic' && card.number?.replace(/\b0+(?=\d)/g, '')) || `${card.set} ${card.gameName}`].join(' ')).slice(0, 100);
+
+// Special versions share a number with the ordinary card but not its price.
+const SPECIAL = /\b(sp|gold|golden|silver|manga|alt|super|parallel|red|wanted|serial|serialized|numbered|championship|champion|winner|finalist|regionals?|judge|promo|prerelease|staff|stamped|shadowless|1st|first|jumbo|oversized|signed|textured|enchanted|error|secret|full|rainbow|borderless|showcase|retro|etched|anniversary|treasure)\b/g;
+const specials = (text) => new Set((text.toLowerCase().replace(/altern(?:ate|ative)|alt[\s-]art/g, 'alt').match(SPECIAL) ?? [])
+  .map((w) => ({ golden: 'gold', parallel: 'alt', first: '1st', serialized: 'serial', numbered: 'serial', champion: 'championship', regional: 'regionals' }[w] ?? w)));
+
+/** Whether a title names the same special version, or none for an ordinary card. */
+export function sameVersion(title, card) {
+  const about = `${card.name} ${card.set ?? ''} ${card.rarity ?? ''}`;
+  const named = specials(title);
+  const all = specials(about);
+  // The set and rarity may explain a word, but only the name can demand one.
+  return [...specials(card.name)].every((w) => named.has(w)) && [...named].every((w) => all.has(w));
+}
 
 /** Keep only listings that are this card, and split Buy It Now from auctions. */
 export function sortListings(listings, card) {
@@ -146,6 +160,7 @@ export function sortListings(listings, card) {
     if (card.key) return saleKey(l) === card.key || known.has(byTitle(l));
     if (copies.test(l.title) && !copies.test(`${card.name} ${card.set}`)) return false;
     if (foreign.test(l.title) && !/japan/i.test(card.gameName)) return false;
+    if (!sameVersion(l.title, card)) return false;
     const title = words(l.title).map(bare);
     // Magic sellers name the set instead of the card number.
     return [...name, ...(card.gameName === 'Magic' ? setWords : number)].every((w) => title.includes(w));
