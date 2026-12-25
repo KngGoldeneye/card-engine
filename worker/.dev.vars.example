@@ -1,2 +1,1 @@
-EBAY_CLIENT_ID=your-production-app-id
-EBAY_CLIENT_SECRET=your-production-cert-id
+CARDSIGHT_API_KEY=your-cardsight-api-key

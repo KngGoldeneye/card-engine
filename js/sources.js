@@ -1,5 +1,5 @@
 import { matches, queryShard } from './search.js';
-import { ebayReady, sportsCards } from './ebay.js';
+import { salesReady, sportsCards } from './sales.js';
 
 const cache = new Map();
 
@@ -63,8 +63,11 @@ export async function search(query, game, names) {
   const jobs = [];
   if (game !== 'magic' && game !== 'other') jobs.push(['the daily price snapshot', snapshot(query, game, names)]);
   if (game === 'magic' || !game) jobs.push(['Magic prices', magic(query)]);
-  if (game === 'other' && ebayReady()) jobs.push(['live eBay listings', sportsCards(query)]);
+  if (game === 'other' && salesReady()) jobs.push(['sports sales', sportsCards(query)]);
   const settled = await Promise.allSettled(jobs.map((j) => j[1]));
+  // A name no card game knows is probably a player. Asking only then saves the
+  // monthly allowance of sports searches.
+  if (!game && query && salesReady() && settled.every((s) => s.status === 'fulfilled' && !s.value.length)) return search(query, 'other', names);
   return {
     cards: settled.flatMap((s) => (s.status === 'fulfilled' ? s.value : [])),
     failed: jobs.filter((_, i) => settled[i].status === 'rejected').map((j) => j[0]),

@@ -40,7 +40,7 @@
     <div class="filters" role="group" aria-label="Filters">
       <label>Lowest price <input id="min" type="number" min="0" step="any" inputmode="decimal" placeholder="$0"></label>
       <label>Highest price <input id="max" type="number" min="0" step="any" inputmode="decimal" placeholder="Any"></label>
-      <label class="game-only">Rarity <select id="rarity"><option value="">Any rarity</option></select></label>
+      <label class="game-only"><span id="rarity-name">Rarity</span> <select id="rarity"><option value="">Any rarity</option></select></label>
       <label class="game-only">Set <select id="set"><option value="">Any set</option></select></label>
       <label>Sort by <select id="sort"><option value="high">Price, high to low</option><option value="low">Price, low to high</option><option value="name">Name</option></select></label>
       <label class="check game-only"><input id="priced" type="checkbox"> Only cards with a price</label>
@@ -51,6 +51,12 @@
     <div class="tabs" role="group" aria-label="Game">
       <span id="tabs" style="display: contents"></span>
       <select id="game" aria-label="Choose any game"></select>
+    </div>
+    <div id="spread" class="spread" hidden></div>
+    <div id="turn" class="turn" hidden>
+      <button type="button" id="prev">Previous page</button>
+      <p id="where" aria-live="polite"></p>
+      <button type="button" id="next">Next page</button>
     </div>
     <section id="sports" class="sports" aria-labelledby="sports-title" hidden>
       <h2 id="sports-title"></h2>
@@ -92,12 +98,6 @@
       <ul id="sets" class="sets"></ul>
       <button type="button" id="more-sets" hidden>Show more sets</button>
     </section>
-    <div id="spread" class="spread" hidden></div>
-    <div id="turn" class="turn" hidden>
-      <button type="button" id="prev">Previous page</button>
-      <p id="where" aria-live="polite"></p>
-      <button type="button" id="next">Next page</button>
-    </div>
     <p id="elsewhere" class="elsewhere" hidden>
       Check this search elsewhere:
       <a id="live" target="_blank" rel="noopener">Live eBay listings</a>
@@ -112,7 +112,8 @@
   </dialog>
 
   <footer>
-    <p>Prices in US dollars, updated once a day. Magic from Scryfall; other games from TCGplayer via TCGCSV. <span id="updated"></span></p>
+    <p>Prices in US dollars, updated once a day. Magic from Scryfall; other games from TCGplayer via TCGCSV. Sports sales from CardSight AI. <span id="updated"></span></p>
+    <p>By using this site you agree to use its prices and pictures only to look up cards yourself, not to copy them in bulk, resell them, or train AI systems with them.</p>
     <p>Card Engine is not affiliated with any card publisher or marketplace. Card images belong to their owners.</p>
   </footer>
   <script type="module" src="js/app.js"></script>

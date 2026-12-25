@@ -9,21 +9,19 @@ Look up trading card prices by name or by voice.
 - Voice search ("Charizard under 50 dollars") in Chrome, Edge and Safari
 - Pick any color for the site
 
-## Live eBay prices
+## Sports card prices
 
-Opening a card can show what eBay sellers are asking right now, and the Sports tab can search eBay for
-sports and other cards. This needs a small Cloudflare Worker (in `worker/`) to keep the eBay keys private.
-Until it is set up, the site links to eBay instead.
+Sports cards can appear on the site with photos, prices from past sales and a price graph. The data comes
+from [CardSight AI](https://cardsight.ai), through a small Cloudflare Worker (in `worker/`) that keeps the key private.
+Until it is set up, sports searches link to other sites.
 
-1. Join the [eBay Developers Program](https://developer.ebay.com/signin?tab=register).
-2. Create a **Production** keyset. eBay asks about account deletion notices: turn on
-   **Not persisting eBay data**. This project stores none.
-3. Deploy the worker and paste the App ID and Cert ID when Cloudflare asks:
+1. Get a free API key at [cardsight.ai](https://cardsight.ai). The free plan has 750 searches a month.
+2. Deploy the worker and paste the key when Cloudflare asks:
 
    [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/KngGoldeneye/card-engine/tree/main/worker)
-4. Put the worker's address in `js/config.js`.
+3. Put the worker's address in `js/config.js`.
 
-Never put the eBay keys in this repository. If the site moves to another address, update `ALLOWED_ORIGINS`
+Never put the key in this repository. If the site moves to another address, update `ALLOWED_ORIGINS`
 in `worker/wrangler.toml`.
 
 ## Publish it

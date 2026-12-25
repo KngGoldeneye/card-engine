@@ -109,6 +109,7 @@ option { background: Canvas; color: CanvasText; }
 .rings i::before { left: -.35rem; }
 .rings i::after { right: -.35rem; }
 
+.spread:not([hidden]) ~ .sports { margin-top: 2rem; }
 .sports { background: var(--page); border: 1px solid var(--line); border-radius: .75rem; padding: clamp(1.25rem, 4vw, 2.5rem); }
 .sports h2 { font: 800 clamp(1.5rem, 3.5vw, 2.4rem)/1.05 var(--display); margin: 0 0 .75rem; overflow-wrap: anywhere; }
 .sports p { margin: 0; max-width: 65ch; }
@@ -168,11 +169,7 @@ dialog::backdrop { background: #000b; }
 table { width: 100%; border-collapse: collapse; margin-block: 1rem; }
 th, td { border-bottom: 1px solid var(--line); padding: .5rem 0; text-align: left; font-weight: 500; }
 td { text-align: right; font: 800 1.15rem/1 var(--display); }
-dialog thead th { font-size: .85rem; }
-dialog thead th + th { text-align: right; }
-.live h3 { font: 800 1.15rem/1.2 var(--display); margin: 1.25rem 0 0; }
-.live table { margin-block: .25rem .75rem; }
-.live tbody td { padding-left: .5rem; font-size: 1rem; }
+#detail-body div > h3 { font: 800 1.15rem/1.2 var(--display); margin: 1.25rem 0 .75rem; }
 .listings { list-style: none; margin: 0; padding: 0; display: grid; gap: .6rem; font-size: .875rem; line-height: 1.35; }
 .listings span { display: block; font-weight: 700; }
 .note { font-size: .8rem; }

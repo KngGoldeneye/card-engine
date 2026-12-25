@@ -1,15 +1,15 @@
-name = "card-engine-ebay"
+name = "card-engine-sports"
 main = "src/index.js"
 compatibility_date = "2026-12-01"
 
 [vars]
 ALLOWED_ORIGINS = "https://knggoldeneye.github.io,http://localhost:8000"
 
-# 30 searches a minute per visitor, to protect eBay's daily allowance.
+# 15 searches a minute per visitor, to protect the monthly allowance.
 [[ratelimits]]
 name = "LIMIT"
 namespace_id = "1001"
 
   [ratelimits.simple]
-  limit = 30
+  limit = 15
   period = 60
