@@ -7,5 +7,12 @@
     "history": "node scripts/build-history.mjs",
     "test": "node --test tests/*.test.mjs",
     "start": "python3 -m http.server 8000"
+  },
+  "cloudflare": {
+    "bindings": {
+      "CARDSIGHT_API_KEY": {
+        "description": "Your free API key from **cardsight.ai**"
+      }
+    }
   }
 }

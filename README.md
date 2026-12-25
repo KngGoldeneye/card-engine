@@ -18,11 +18,11 @@ Until it is set up, sports searches link to other sites.
 1. Get a free API key at [cardsight.ai](https://cardsight.ai). The free plan has 750 searches a month.
 2. Deploy the worker and paste the key when Cloudflare asks:
 
-   [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/KngGoldeneye/card-engine/tree/main/worker)
+   [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/KngGoldeneye/card-engine)
 3. Put the worker's address in `js/config.js`.
 
 Never put the key in this repository. If the site moves to another address, update `ALLOWED_ORIGINS`
-in `worker/wrangler.toml`.
+in `wrangler.toml`.
 
 ## Publish it
 

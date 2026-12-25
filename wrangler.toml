@@ -1,5 +1,7 @@
-name = "card-engine-sports"
-main = "src/index.js"
+# The sports price helper on Cloudflare. The website itself is on GitHub Pages.
+name = "card-engine"
+main = "worker/src/index.js"
+workers_dev = true
 compatibility_date = "2026-12-01"
 
 [vars]
