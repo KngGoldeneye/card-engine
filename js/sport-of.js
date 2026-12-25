@@ -17,6 +17,11 @@ const CLUES = {
 };
 const SPORT_OF = new Map(Object.entries(CLUES).flatMap(([sport, list]) => list.split(' ').map((w) => [w, sport])));
 
+// Game cards sell in the same places, and their titles use words like Lightning and Magic.
+const GAME_WORDS = [['Pokémon', /pok[eé]mon|pikachu|charizard|\b(?:wotc|vmax|vstar)\b/i], ['Yu-Gi-Oh!', /yu-?gi-?oh/i], ['Magic', /\bmtg\b|magic:? the gathering/i],
+  ['One Piece', /one piece/i], ['Lorcana', /lorcana/i], ['Digimon', /digimon/i], ['Dragon Ball', /dragon ?ball/i]];
+const gameIn = (text) => GAME_WORDS.find(([, test]) => test.test(text))?.[0] ?? '';
+
 /** Most common entry, with its share of the total. */
 function leader(sports) {
   const counts = new Map();
@@ -55,6 +60,8 @@ export function addSports(cards, query, sets = {}) {
   }
   const asked = words(query);
   for (const card of cards) {
+    card.otherGame = gameIn([query, card.set, ...card.found.map((s) => s.title)].join(' '));
+    if (card.otherGame) { card.sport = ''; continue; }
     const clues = card.found.map((s) => sportFromWords(s.title, asked)).filter(Boolean);
     card.sport = leader(clues)?.sport || (card.set && sportFromSet(card.set, index)) || '';
   }
@@ -66,9 +73,10 @@ export function addSports(cards, query, sets = {}) {
     if (most && most.share >= 0.9) card.sport = most.sport;
   }
   // Most searches are for one player, so unclear cards follow when the rest agree.
-  const main = leader(cards.map((c) => c.sport).filter(Boolean));
-  if (main && main.share >= 0.98) for (const card of cards) card.sport ||= main.sport;
+  const told = cards.map((c) => c.sport).filter(Boolean);
+  const main = leader(told);
+  if (main && main.share >= 0.98 && told.length >= cards.length / 4) for (const card of cards) if (!card.otherGame) card.sport ||= main.sport;
   // Graded sales of Pokémon and other games turn up here too, so name the sport only when known.
-  for (const card of cards) card.gameName = card.sport ? (card.sport === 'ufc' ? 'UFC' : card.sport.replace(/^./, (l) => l.toUpperCase())) : 'Past sales';
+  for (const card of cards) card.gameName = card.sport ? (card.sport === 'ufc' ? 'UFC' : card.sport.replace(/^./, (l) => l.toUpperCase())) : card.otherGame || 'Past sales';
   return cards;
 }

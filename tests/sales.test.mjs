@@ -127,3 +127,8 @@ test('special versions are not mixed with the ordinary card', () => {
   assert.equal(sameVersion('Monkey.D.Luffy OP05-119 Parallel Alt Art', plain), false);
   assert.equal(sameVersion('Luffy 119 Alternate Art', { ...plain, name: 'Luffy (119) (Alternate Art)' }), true);
 });
+
+test('graded sales of game cards are not taken for a sport', () => {
+  const [card] = addSports([{ found: [{ title: 'Charizard 2000 Pokemon Lightning PSA 10' }], set: '' }], 'charizard psa 10');
+  assert.deepEqual([card.sport, card.gameName], ['', 'Pokémon']);
+});

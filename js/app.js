@@ -370,7 +370,7 @@ function render() {
   if (!list.length) message = cards.length
     ? 'Nothing fits these filters. Clear a filter to see more.'
     : 'Nothing found. Check the spelling or choose a different game.';
-  if (failed.length) message += ` Could not load ${failed.join(' or ')}.`;
+  if (failed.length) message += `${/[.?!]$/.test(message) ? '' : '.'} Could not load ${failed.join(' or ')}.`;
   const sports = drawSports(query, other);
   if (sports && !cards.length) message = limited ? 'Too many sports searches for now. Wait a minute and try again. If it keeps happening, this month’s free searches are used up; the links below still work.'
     : failed.length ? `Could not load ${failed.join(' or ')} this time. Try again, or use the links below.`
