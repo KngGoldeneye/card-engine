@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isSealedSale, sealedKey, sealedType } from '../js/sealed.js';
+import { isSealedSale, rowType, sealedKey, sealedType } from '../js/sealed.js';
 import { cardsFromSales, sortListings } from '../js/sales.js';
 
 test('sealed products get a type and accessories do not', () => {
@@ -22,4 +22,12 @@ test('eBay listings for a box are boxes, not cases', () => {
   const box = { name: 'Pitch Black Booster Box', gameName: 'Pokémon', sealed: true };
   const l = (title, price) => ({ title, price, grade: null, auction: false, date: null, url: 'https://e' });
   assert.deepEqual(sortListings([l('Pokemon Pitch Black Booster Box Sealed', 150), l('Pitch Black Booster Box Case', 900), l('Pitch Black Booster Pack', 5)], box).buy.map((x) => x.price), [150]);
+});
+
+test('boxes with a rarity are sealed, cards named after packs are not', () => {
+  assert.equal(rowType('Chromatic Ascension Booster Box', undefined, 'None'), 'Booster box');
+  assert.equal(rowType('Chromatic Ascension Booster Pack', '', 'Common'), 'Pack');
+  assert.equal(rowType('Hidden Legends Prerelease Kit', '', 'Rare'), 'Collection');
+  for (const [name, number, rarity] of [['Lightning Energy (Prize Pack Series 1)', '', 'Common'], ['Bruin (Box Topper)', '', 'Unique'], ['Leader of the Pack', '', 'R'],
+    ['Code Card - Booster Pack', '', 'Code Card'], ['Booster Pack Pikachu', '12/100', 'None'], ['Alabaster Box', '', 'Elite']]) assert.equal(rowType(name, number, rarity), '', name);
 });

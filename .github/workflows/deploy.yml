@@ -82,8 +82,8 @@ jobs:
         with:
           path: .history
           key: ${{ steps.past.outputs.cache-primary-key }}
-      # Boxes and packs for days saved before the build listed them.
-      - run: test -d data/sealed || tar -C data -xzf sealed-seed.tar.gz
+      # Sorts days that were saved before a change to what counts as a box.
+      - run: npm run sort-sealed
       - run: mkdir _site && cp -r index.html styles.css icon.svg share.png sports-sets.json js data _site/
       # Mark each file with this version, so browsers never mix old and new ones.
       - run: |

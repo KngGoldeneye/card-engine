@@ -3,7 +3,7 @@
 // products are kept.
 import { mkdir, writeFile } from 'node:fs/promises';
 import { shardKeys, bestPrice } from '../js/search.js';
-import { sealedType } from '../js/sealed.js';
+import { rowType } from '../js/sealed.js';
 
 const API = 'https://tcgcsv.com/tcgplayer';
 // Supplies, miniatures, books, comics and other non-card categories.
@@ -55,10 +55,11 @@ function rowsFor(categoryId, group, products, prices) {
   }
   return products.flatMap((product) => {
     const extra = Object.fromEntries((product.extendedData ?? []).map((e) => [e.name, e.value]));
-    const loose = extra.Number !== undefined || extra.Rarity !== undefined;
-    const type = loose ? '' : sealedType(product.name);
-    if (loose ? categoryId === MAGIC : !type) return [];
-    if (!loose) extra.Rarity = type;
+    const type = rowType(product.name, extra.Number, extra.Rarity);
+    const loose = !type && (extra.Number !== undefined || extra.Rarity !== undefined);
+    if (type) sealedIds.add(product.productId);
+    else if (!loose || categoryId === MAGIC) return [];
+    if (type) extra.Rarity = type;
     return [[product.name, categoryId, group.name, extra.Number ?? '', extra.Rarity ?? '',
       byProduct.get(product.productId) ?? [], product.productId]];
   });
@@ -72,6 +73,7 @@ const categories = (await get('categories'))
   .filter((c) => !SKIP.has(c.categoryId) && (!only || only.includes(c.categoryId)));
 const shards = new Map();
 const sealedShards = new Map();
+const sealedIds = new Set();
 const overallSealed = [];
 const games = [];
 const overall = [];
@@ -100,8 +102,7 @@ for (const category of categories) {
     }
   }));
   if (!all.length) continue;
-  // Sealed products are the rows without a card number and with a type we set.
-  const isSealed = (r) => r[3] === '' && r[4] !== '' && sealedType(r[0]) === r[4];
+  const isSealed = (r) => sealedIds.has(r[6]);
   const sealed = all.filter(isSealed);
   const rows = all.filter((r) => !isSealed(r));
   if (id !== MAGIC) games.push([id, category.displayName]);
