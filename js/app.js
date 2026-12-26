@@ -1,7 +1,7 @@
 import { applyFilters, sortCards, bestPrice, queryShard } from './search.js';
 import { search, loadGames } from './sources.js';
 import { plainQuery, sportsLink } from './ebay.js';
-import { forSale, loadSets, olderSales, salesReady } from './sales.js';
+import { atGrade, findGrades, forSale, gradeOrder, loadSets, olderSales, salesReady } from './sales.js';
 import { findSets, searchLink, sportLink } from './sports.js';
 import { drawGraph, inRange, loadHistory, longDate, priceOn } from './history.js';
 import { setupTheme } from './theme.js';
@@ -135,7 +135,7 @@ function pocket(card) {
     sticker(price),
     el('strong', { textContent: card.name }),
     el('span', { className: 'meta', textContent: [card.gameName, card.set].filter(Boolean).join(', ') }),
-    el('span', { className: 'meta', textContent: [card.number && `#${card.number}`, card.rarity].filter(Boolean).join(' ') }),
+    el('span', { className: 'meta', textContent: [card.number && `#${card.number}`, card.rarity, card.grade].filter(Boolean).join(' ') }),
   );
   button.addEventListener('click', () => openCard(card));
   return el('li', {}, button);
@@ -255,7 +255,60 @@ function showForSale(card, box) {
   box.replaceChildren(button);
 }
 
-function openCard(card) {
+/**
+ * Buttons that switch the open card between ungraded and graded. Sports sales
+ * already hold their grades; for game cards they are looked up on request.
+ */
+function gradeBar(card, base) {
+  if (base.sealed) return null;
+  const bar = el('div', { className: 'grades' });
+  bar.setAttribute('role', 'group');
+  bar.setAttribute('aria-label', 'Grade');
+  const views = new Map(Object.keys(base.grades ?? {}).map((g) => [g, atGrade(base, g)]));
+  if (!base.sales) views.set('Ungraded', base);
+  const current = card.grade ?? 'Ungraded';
+  const order = [...views.keys()].sort(gradeOrder);
+  const extra = [];
+  for (const [i, grade] of order.entries()) {
+    const price = bestPrice(views.get(grade));
+    const b = el('button', { type: 'button' }, el('span', { textContent: grade }), el('strong', { textContent: price === null ? 'No price' : usd.format(price) }),
+      views.get(grade).count === 1 ? el('small', { textContent: '1 sale' }) : null);
+    b.setAttribute('aria-pressed', String(grade === current));
+    if (i >= 8 && order.length > 9 && order.indexOf(current) < 8) { b.hidden = true; extra.push(b); }
+    b.addEventListener('click', () => {
+      openCard(views.get(grade), base);
+      $('detail-body').querySelector('.grades [aria-pressed="true"]')?.focus();
+    });
+    bar.append(b);
+  }
+  if (extra.length) {
+    const all = el('button', { type: 'button', className: 'find', textContent: `More grades (${extra.length})` });
+    all.addEventListener('click', () => { for (const b of extra) b.hidden = false; all.remove(); extra[0].focus(); });
+    bar.append(all);
+  }
+  if (!base.sales && !base.grades && salesReady()) {
+    const find = el('button', { type: 'button', className: 'find', textContent: 'Find graded prices' });
+    find.addEventListener('click', async () => {
+      find.disabled = true;
+      find.textContent = 'Searching graded sales…';
+      try {
+        await findGrades(base);
+      } catch (error) {
+        find.disabled = false;
+        find.textContent = error.limited ? 'Too many searches. Try again in a minute' : 'Could not load graded sales. Try again';
+        return;
+      }
+      if (!find.isConnected) return; // another card was opened meanwhile
+      openCard(card, base);
+    });
+    bar.append(find);
+  }
+  if (!base.sales && base.grades && !Object.keys(base.grades).length) bar.append(el('p', { textContent: 'No graded sales found for this card.' }));
+  return bar;
+}
+
+function openCard(card, base = card) {
+  const ebayWords = `${card.name} ${card.set} ${card.number ?? ''} ${card.grade && card.grade !== 'Ungraded' && !card.sealed ? card.grade : ''}`;
   const market = salesReady() ? el('section', { className: 'market' }) : null;
   const history = card.productId || card.history ? el('section', { className: 'history' }) : null;
   const sales = card.sales?.length ? el('ul', { className: 'listings' }, ...card.sales.map((s) => el('li', {},
@@ -269,16 +322,17 @@ function openCard(card) {
       el('h2', { textContent: card.name }),
       el('p', { textContent: [card.gameName, card.set].filter(Boolean).join(', ') }),
       el('p', { textContent: [card.number && `#${card.number}`, card.rarity].filter(Boolean).join(' ') }),
+      gradeBar(card, base),
       rows.length ? el('table', {}, el('tbody', {}, ...rows)) : el('p', { textContent: 'No market price yet.' }),
       ...(sales ? [el('h3', { textContent: 'Latest sales' }), sales] : []),
       card.url && el('p', {}, el('a', { href: card.url, target: '_blank', rel: 'noopener', textContent: `View on ${card.source}` })),
-      el('p', {}, el('a', { href: liveLink(`${card.name} ${card.set} ${card.number ?? ''}`), target: '_blank', rel: 'noopener', textContent: 'See live eBay listings' })),
-      el('p', {}, el('a', { href: soldLink(`${card.name} ${card.set} ${card.number ?? ''}`), target: '_blank', rel: 'noopener', textContent: 'See sold prices on eBay' })),
+      el('p', {}, el('a', { href: liveLink(ebayWords), target: '_blank', rel: 'noopener', textContent: 'See live eBay listings' })),
+      el('p', {}, el('a', { href: soldLink(ebayWords), target: '_blank', rel: 'noopener', textContent: 'See sold prices on eBay' })),
     ),
     ...(market ? [market] : []),
     ...(history ? [history] : []),
   );
-  $('detail').showModal();
+  if (!$('detail').open) $('detail').showModal();
   if (market) showForSale(card, market);
   if (history) showHistory(card, history);
 }
@@ -337,10 +391,10 @@ const soldLink = (q) => `${liveLink(q)}&LH_Sold=1&LH_Complete=1`;
 
 const numberOrNull = (input) => (input.value === '' ? null : Number(input.value));
 
-function fillOptions(select, values, all) {
+function fillOptions(select, values, all, order) {
   const current = select.value;
   select.replaceChildren(el('option', { value: '', textContent: all }),
-    ...[...new Set(values.filter(Boolean))].sort().map((v) => el('option', { value: v, textContent: v })));
+    ...[...new Set(values.filter(Boolean))].sort(order).map((v) => el('option', { value: v, textContent: v })));
   select.value = values.includes(current) ? current : '';
 }
 
@@ -348,9 +402,12 @@ function render() {
   page = 0;
   const sold = cards.some((c) => c.sales);
   const sport = sold ? $('sport').value : '';
-  list = sortCards(applyFilters(sport ? cards.filter((c) => c.sport === sport) : cards, {
+  // Cards show their ungraded price until a grade is chosen.
+  const grade = sold ? $('rarity').value : '';
+  const shown = grade ? cards.map((c) => atGrade(c, grade)).filter(Boolean) : cards;
+  list = sortCards(applyFilters(sport ? shown.filter((c) => c.sport === sport) : shown, {
     min: numberOrNull($('min')), max: numberOrNull($('max')),
-    rarity: $('rarity').value, set: $('set').value, pricedOnly: $('priced').checked,
+    rarity: sold ? '' : $('rarity').value, set: $('set').value, pricedOnly: $('priced').checked,
   }), $('sort').value);
 
   drawSpread();
@@ -386,7 +443,7 @@ function render() {
   }
   for (const node of document.querySelectorAll('.game-only')) node.hidden = other && !cards.length;
   $('sport-box').hidden = !other && !sold && $('sports').hidden;
-  $('rarity-name').textContent = $('kind').value === 'sealed' ? 'Type' : sold ? 'Grade' : 'Rarity';
+  $('rarity-name').textContent = sold ? 'Grade' : $('kind').value === 'sealed' ? 'Type' : 'Rarity';
 
   // On phones the filters are folded away, so say how many are in use.
   const used = ['min', 'max', 'rarity', 'set', 'sport'].filter((id) => $(id).value).length + ($('kind').value !== 'all') + $('priced').checked;
@@ -423,7 +480,9 @@ async function run({ step = true } = {}) {
   if (ticket !== latest) return; // a newer search has started
   ({ cards, failed, limited, more, instead } = found);
   clearTimeout(slow);
-  fillOptions($('rarity'), cards.map((c) => c.rarity), $('kind').value === 'sealed' ? 'Any type' : cards.some((c) => c.sales) ? 'Any grade' : 'Any rarity');
+  const graded = cards.some((c) => c.sales);
+  fillOptions($('rarity'), graded ? cards.flatMap((c) => Object.keys(c.grades)) : cards.map((c) => c.rarity),
+    graded ? 'Ungraded first' : $('kind').value === 'sealed' ? 'Any type' : 'Any rarity', graded ? gradeOrder : undefined);
   fillOptions($('set'), cards.map((c) => c.set), 'Any set');
   render();
 }

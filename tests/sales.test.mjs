@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../worker/src/index.js';
 import { addSports } from '../js/sport-of.js';
-import { askHelper, cardsFromSales, gradeOf, listingQuery, sameVersion, saleKey, sortListings } from '../js/sales.js';
+import { askHelper, atGrade, cardsFromSales, gradeOf, gradeOrder, gradesFrom, listingQuery, sameVersion, saleKey, sortListings } from '../js/sales.js';
 
 const SITE = 'https://knggoldeneye.github.io';
 const env = { ALLOWED_ORIGINS: SITE, CARDSIGHT_API_KEY: 'secret-key' };
@@ -44,13 +44,16 @@ test('worker reports a used-up allowance and failures', async () => {
   fake(500, {}); assert.equal((await ask('/sales?q=cooper')).status, 502);
 });
 
-test('sales become one card per grade, with history', async () => {
+test('sales become one card that starts ungraded and holds its grades', async () => {
   const psa = { company_name: 'PSA', grade_value: '10' };
   fake(200, { results: [result(), result({ price: 120, date: '2026-12-10' }), result({ price: 900, date: '2026-12-11' }), result({ price: 500, grade: psa }),
     result({ title: 'Someone Else', matched_card: null })] });
   const { sales } = await (await ask('/sales?q=cooper')).json();
   const cards = cardsFromSales(sales, 'cooper flagg');
-  assert.deepEqual(cards.map((c) => [c.name, c.rarity, c.prices[0][1], c.count]), [['Cooper Flagg, Silver', 'Ungraded', 120, 3], ['Cooper Flagg, Silver', 'PSA 10', 500, 1]]);
+  assert.deepEqual(cards.map((c) => [c.name, c.grade, c.prices[0][1], c.count]), [['Cooper Flagg, Silver', 'Ungraded', 120, 3]]);
+  const graded = atGrade(cards[0], 'PSA 10');
+  assert.deepEqual([graded.name, graded.grade, graded.prices[0][1], graded.count], ['Cooper Flagg, Silver', 'PSA 10', 500, 1]);
+  assert.equal(atGrade(cards[0], 'PSA 1'), null);
   assert.deepEqual(cards[0].history.Ungraded.map((p) => p.price), [100, 120, 900]);
   assert.match(cards[0].large, /s-l500/);
 });
@@ -131,4 +134,22 @@ test('special versions are not mixed with the ordinary card', () => {
 test('graded sales of game cards are not taken for a sport', () => {
   const [card] = addSports([{ found: [{ title: 'Charizard 2000 Pokemon Lightning PSA 10' }], set: '' }], 'charizard psa 10');
   assert.deepEqual([card.sport, card.gameName], ['', 'Pokémon']);
+});
+
+test('grades are listed ungraded first, then PSA from the top', () => {
+  assert.deepEqual(['BGS 9.5', 'PSA 9', 'Ungraded', 'PSA 10', 'BGS 10'].sort(gradeOrder), ['Ungraded', 'PSA 10', 'PSA 9', 'BGS 10', 'BGS 9.5']);
+});
+
+test('a card sold only graded starts at its best grade, without the grade in its name', () => {
+  const s = (title) => ({ title, price: 10, date: '2026-12-01', grade: null, card: null, url: null, image: null });
+  const [card] = cardsFromSales([s('2024 Upper Deck Celebrini #451 PSA 9'), s('2024 Upper Deck #451 Celebrini PSA 10')], 'celebrini');
+  assert.deepEqual([card.grade, Object.keys(card.grades).length], ['PSA 10', 2]);
+  assert.ok(!/PSA/.test(card.name));
+});
+
+test('graded prices for a game card come only from that card', () => {
+  const card = { name: 'Charizard', number: '004/102', set: 'Base Set', gameName: 'Pokémon', rarity: 'Holo Rare' };
+  const s = (title, price) => ({ title, price, date: '2026-12-01', grade: null, card: null, url: 'https://e', image: null });
+  const grades = gradesFrom([s('Charizard 4/102 Base Set PSA 9', 2000), s('Charizard 4/102 PSA 9', 2200), s('Charizard 4/102 raw', 300), s('Charizard 11/108 PSA 9', 40), s('Charizard 4/102 1st Edition PSA 9', 30000)], card);
+  assert.deepEqual(Object.entries(grades).map(([g, i]) => [g, i.count, i.prices[0][1]]), [['PSA 9', 2, 2100]]);
 });

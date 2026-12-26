@@ -60,9 +60,9 @@ export function addSports(cards, query, sets = {}) {
   }
   const asked = words(query);
   for (const card of cards) {
-    card.otherGame = gameIn([query, card.set, ...card.found.map((s) => s.title)].join(' '));
+    card.otherGame = gameIn([query, card.set, ...(card.allSales ?? card.found).map((s) => s.title)].join(' '));
     if (card.otherGame) { card.sport = ''; continue; }
-    const clues = card.found.map((s) => sportFromWords(s.title, asked)).filter(Boolean);
+    const clues = (card.allSales ?? card.found).map((s) => sportFromWords(s.title, asked)).filter(Boolean);
     card.sport = leader(clues)?.sport || (card.set && sportFromSet(card.set, index)) || '';
   }
   // Cards of one set share a sport.

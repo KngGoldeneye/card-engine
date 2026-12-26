@@ -132,6 +132,15 @@ option { background: Canvas; color: CanvasText; }
 .sets span { display: block; font-size: .85rem; }
 #more-sets { background: var(--well); border: 1px solid var(--line); border-radius: .4rem; padding: .45rem .9rem; margin-top: 1rem; height: 2.6rem; }
 
+/* Grade switch */
+.grades { display: flex; flex-wrap: wrap; gap: .5rem; margin-block: 1rem; }
+.grades button { display: grid; gap: .1rem; min-width: 5.5rem; padding: .5rem .75rem; text-align: left; background: var(--page); border: 1px solid var(--line); border-radius: .4rem; font-size: .875rem; line-height: 1.25; }
+.grades button:hover:enabled { border-color: var(--ink); }
+.grades strong { font: 800 1rem/1.2 var(--display); }
+.grades [aria-pressed="true"] { background: var(--sticker); border-color: var(--sticker); color: #000; }
+.grades .find { align-content: center; }
+#detail-body .grades p { margin: 0; align-self: center; font-size: .875rem; }
+
 /* Price history */
 .history, .market { grid-column: 1 / -1; min-width: 0; }
 .market h3 { font: 800 1.15rem/1.2 var(--display); margin: 0; }

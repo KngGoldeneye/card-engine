@@ -8,6 +8,7 @@ Look up trading card prices by name or by voice.
 - See each card's past prices on a graph, or look up its price on a date (card games, from February 2024)
 - Find sports sets and open their prices and history on SportsCardsPro
 - Voice search ("Charizard under 50 dollars") in Chrome, Edge and Safari
+- See each card ungraded first, then switch to PSA, BGS and other grades
 - Pick any color for the site
 
 ## Sports card prices
