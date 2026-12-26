@@ -298,7 +298,10 @@ function gradeBar(card, base) {
         find.textContent = error.limited ? 'Too many searches. Try again in a minute' : 'Could not load graded sales. Try again';
         return;
       }
-      if (!find.isConnected) return; // another card was opened meanwhile
+      if (!$('detail').open || !find.isConnected) { // closed, or another card was opened meanwhile
+        find.disabled = false;
+        return;
+      }
       openCard(card, base);
     });
     bar.append(find);

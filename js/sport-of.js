@@ -2,7 +2,7 @@
 import { words } from './search.js';
 
 // Team names used by more than one sport (Giants, Rangers, Kings...) are left out.
-const CLUES = {
+export const CLUES = {
   basketball: 'basketball nba wnba ncaab hoops lakers celtics bulls knicks nets sixers 76ers raptors bucks pacers pistons cavaliers cavs heat magic hawks hornets wizards mavericks mavs rockets spurs grizzlies pelicans nuggets timberwolves thunder blazers jazz warriors clippers suns',
   baseball: 'baseball mlb yankees mets dodgers cubs phillies braves astros orioles guardians brewers padres rockies marlins diamondbacks mariners angels athletics twins royals pirates nationals rays',
   football: 'football nfl cowboys patriots packers steelers chiefs broncos raiders chargers seahawks 49ers rams bears vikings saints buccaneers falcons eagles commanders redskins bengals browns ravens bills dolphins colts titans jaguars texans',
@@ -13,7 +13,7 @@ const CLUES = {
   boxing: 'boxing boxer',
   golf: 'golf pga liv',
   tennis: 'tennis atp wta wimbledon',
-  racing: 'racing nascar f1 formula indycar motorsport',
+  racing: 'racing nascar formula indycar motorsport',
 };
 const SPORT_OF = new Map(Object.entries(CLUES).flatMap(([sport, list]) => list.split(' ').map((w) => [w, sport])));
 

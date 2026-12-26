@@ -3,7 +3,7 @@ import { SPORTS_API } from './config.js';
 import { matches, nearlyMatches, words } from './search.js';
 import { plainQuery } from './ebay.js';
 import { isSealedSale, sealedKey } from './sealed.js';
-import { addSports } from './sport-of.js';
+import { addSports, CLUES } from './sport-of.js';
 
 export const salesReady = (api = SPORTS_API) => Boolean(api);
 
@@ -32,12 +32,16 @@ const GRADE = /\b(PSA|BGS|BVG|BCCG|SGC|CGC|CSG|TAG|HGA|GMA|AGS)\s*(?:GEM\s*(?:MT
 export function gradeOf(sale) {
   if (sale.grade) return sale.grade;
   const m = sale.title.match(GRADE);
-  return m ? `${m[1].toUpperCase()} ${m[2]}` : 'Ungraded';
+  if (m) return `${m[1].toUpperCase()} ${m[2]}`;
+  // Slabs without a number, and signed copies, are not ordinary ungraded cards.
+  if (/\b(psa\/dna|jsa|signed|autographed|in[- ]person auto)\b/i.test(sale.title) && !/auto|sign/i.test(`${sale.parallel ?? ''} ${sale.card?.set ?? ''}`)) return 'Signed';
+  if (/\b(PSA|BGS|BVG|SGC|CGC)\b.{0,12}\b(auth|authentic|altered)\b|\bminimum size\b/i.test(sale.title)) return 'Authentic';
+  return 'Ungraded';
 }
 
 /** Ungraded first, then PSA from 10 down, then the other graders. */
 export function gradeOrder(a, b) {
-  const place = (g) => (g === 'Ungraded' ? 0 : g.startsWith('PSA ') ? 1 : 2);
+  const place = (g) => (g === 'Ungraded' ? 0 : g.startsWith('PSA ') ? 1 : g.startsWith('1st Edition') ? 2 : 3);
   const [, companyA, gradeA] = a.match(/^(.*?)\s*([\d.]*)$/);
   const [, companyB, gradeB] = b.match(/^(.*?)\s*([\d.]*)$/);
   return place(a) - place(b) || companyA.localeCompare(companyB) || Number(gradeB) - Number(gradeA);
@@ -60,6 +64,34 @@ export function saleKey(sale) {
   const run = title.match(/\/\s?(\d{1,4})\b/)?.[1] ?? '';
   const variant = [...new Set(words(title).filter((w) => VARIANT.test(w)).map((w) => SAME[w] ?? w))].sort().join(' ');
   return [year, number, run, variant, grade].join('|');
+}
+
+const TEAMS = new Set(Object.values(CLUES).join(' ').split(' '));
+const PLAIN = new Set(`rc rookie rookies star hof card cards the a of and mint nm ex vg good sharp nice looking clean raw ungraded graded condition
+  see pics photos psa bgs sgc cgc bvg csg gem mt nrmt or better great rare base set hot invest mvp goat legend sp ssp los angeles new york
+  san francisco golden state chicago boston seattle kansas city dallas toronto edmonton st louis tampa bay miami denver houston philadelphia`.split(/\s+/));
+
+/**
+ * Listings the service could not place often describe a card it did place. Join
+ * them when the title names that card and says nothing that could set it apart.
+ */
+function placeSales(sales) {
+  const bases = new Map();
+  for (const s of sales) if (s.card && !s.parallel && !isSealedSale(s.title)) bases.set(s.card.id, s.card);
+  const known = [...bases.values()].map((card) => ({
+    card, year: card.set.slice(0, 4), number: card.number.toLowerCase().replace('-', ''),
+    needs: [...words(card.name), ...words(card.set.replace(/^\d{4}(-\d\d)?/, '')).filter((w) => w !== 'base' && w !== 'set')],
+  }));
+  return sales.map((s) => {
+    if (s.card || isSealedSale(s.title)) return s;
+    const title = s.title.toLowerCase().replace(GRADE, ' ');
+    if (/\/\s?\d/.test(title.replace(/\b\d{4}\/\d\d\b/g, ''))) return s; // numbered copies are special
+    const has = words(title.replace(/\b((?:19|20)\d\d)[-/]\d\d\b/g, '$1'));
+    const number = numberOf(title);
+    const fits = known.filter((k) => has.includes(k.year) && k.needs.every((w) => has.includes(w)) && (!number || number === k.number)
+      && has.every((w) => k.needs.includes(w) || w === k.year || w === k.number || PLAIN.has(w) || TEAMS.has(w) || /^q\d+$/.test(w)));
+    return fits.length === 1 ? { ...s, card: fits[0].card } : s;
+  });
 }
 
 /** What one grade of a card sold for: price, graph and latest sales. */
@@ -90,7 +122,7 @@ export function cardsFromSales(sales, query) {
   let fits = usable.filter((s) => matches(text(s), query));
   if (!fits.length) fits = usable.filter((s) => nearlyMatches(text(s), query)); // a misspelled name
   const cards = new Map(); // card -> key with grade -> sales
-  for (const sale of fits) {
+  for (const sale of placeSales(fits)) {
     const key = saleKey(sale);
     const card = isSealedSale(sale.title) ? key : key.slice(0, key.lastIndexOf('|'));
     if (!cards.has(card)) cards.set(card, new Map());
@@ -147,7 +179,8 @@ export async function askHelper(query, pause = 1500, kind = 'sales') {
 /** Search for this one card, which reaches further back than a search for the player. */
 export async function olderSales(card) {
   const seen = new Map(card.found.map((s) => [s.url ?? s.title + s.date, s]));
-  for (const s of await askHelper(card.wanted)) if (!JUNK.test(s.title) && saleKey(s) === card.key) seen.set(s.url ?? s.title + s.date, s);
+  const known = new Set([card.key, ...card.found.map((s) => saleKey({ title: s.title, grade: s.grade }))]);
+  for (const s of await askHelper(card.wanted)) if (!JUNK.test(s.title) && known.has(saleKey(s))) seen.set(s.url ?? s.title + s.date, s);
   card.found = [...seen.values()];
   card.count = card.found.length;
   card.history = { [card.grade]: daily(card.found) };
@@ -167,8 +200,17 @@ const bare = (w) => w.replace(/^0+(?=\d)/, '');
 
 /** "Charizard - 004/102 (Holo)" becomes "Charizard 4/102", the way sellers write it. */
 export const listingQuery = (card) => card.wanted
-  ?? (card.sealed ? plainQuery(`${card.name} ${card.gameName}`).slice(0, 100) : null)
-  ?? plainQuery([plainName(card), [...specials(card.name)].join(' '), (card.gameName !== 'Magic' && card.number?.replace(/\b0+(?=\d)/g, '')) || `${card.set} ${card.gameName}`].join(' ')).slice(0, 100);
+  ?? (card.sealed ? plainQuery(`${card.name} ${card.gameName}`).slice(0, 100) : gameQuery(card, true));
+
+/** The shortest words that still name a game card: every extra word loses listings. */
+function gameQuery(card, withNumber) {
+  // "004/102" is sold as "4/102", but codes such as LOB-001 keep their zeros.
+  const number = /\//.test(card.number ?? '') ? card.number.replace(/\b0+(?=\d)/g, '') : card.number ?? '';
+  const where = card.gameName === 'Magic' ? mainSetWords(card).join(' ') : withNumber && number ? number : '';
+  return plainQuery([plainName(card).replace(/\s-\s|(?<=[a-z])-(?=[a-z])/gi, ' '), [...specials(card.name)].join(' '), where].join(' ')).slice(0, 90);
+}
+
+const mainSetWords = (card) => words(card.set ?? '').filter((w) => !['edition', 'the', 'of', 'set', 'and', 'limited'].includes(w));
 
 // Special versions share a number with the ordinary card but not its price.
 const SPECIAL = /\b(sp|gold|golden|silver|manga|alt|super|parallel|red|wanted|serial|serialized|numbered|championship|champion|winner|finalist|regionals?|judge|promo|prerelease|staff|stamped|shadowless|1st|first|jumbo|oversized|signed|textured|enchanted|error|secret|full|rainbow|borderless|showcase|retro|etched|anniversary|treasure)\b/g;
@@ -177,7 +219,7 @@ const specials = (text) => new Set((text.toLowerCase().replace(/altern(?:ate|ati
 
 /** Whether a title names the same special version, or none for an ordinary card. */
 export function sameVersion(title, card) {
-  const about = `${card.name} ${card.set ?? ''} ${card.rarity ?? ''}`;
+  const about = `${card.name} ${card.set ?? ''} ${card.rarity ?? ''} ${(card.finishes ?? []).join(' ')}`;
   const named = specials(title);
   const all = specials(about);
   // The set and rarity may explain a word, but only the name can demand one.
@@ -193,7 +235,6 @@ function fitsCard(card) {
   // Metal copies and anniversary reprints carry the original card's number.
   const copies = /\b(metal|celebrations?|classic collection|25th|30th|30c)\b/i;
   const foreign = /\b(japan|japanese|jpn?|korean|chinese|german|french|italian|spanish)\b/i;
-  const setWords = words(card.set ?? '').filter((w) => !['edition', 'the', 'of', 'set', 'and', 'limited'].includes(w));
   return (l) => {
     if (JUNK.test(l.title)) return false;
     if (card.key) return saleKey(l) === card.key || known.has(byTitle(l));
@@ -206,7 +247,7 @@ function fitsCard(card) {
     if (isSealedSale(l.title) || !sameVersion(l.title, card)) return false;
     const title = words(l.title.replace(GRADE, ' ')).map(bare);
     // Magic sellers name the set instead of the card number.
-    return [...name, ...(card.gameName === 'Magic' ? setWords : number)].every((w) => title.includes(w));
+    return [...name, ...(card.gameName === 'Magic' ? mainSetWords(card) : number)].every((w) => title.includes(w));
   };
 }
 
@@ -223,8 +264,12 @@ export function sortListings(listings, card) {
 /** Sort graded sales of a game card by grade. */
 export function gradesFrom(sales, card) {
   const byGrade = new Map();
-  for (const s of sales.filter(fitsCard(card))) {
-    const grade = gradeOf(s);
+  // 1st Edition copies are worth far more, so they get grades of their own.
+  const finishes = card.prices?.map(([f]) => f) ?? [];
+  const first = finishes.some((f) => /1st/.test(f)) && !/1st|first edition/i.test(`${card.name} ${card.set}`);
+  for (const s of sales.filter(fitsCard({ ...card, finishes }))) {
+    const plain = gradeOf(s);
+    const grade = first && plain !== 'Ungraded' && /\b1st\b|first ed/i.test(s.title) ? `1st Edition ${plain}` : plain;
     if (grade !== 'Ungraded') byGrade.set(grade, [...(byGrade.get(grade) ?? []), s]);
   }
   // Keep the catalogue picture, and do not offer a second search for the same sales.
@@ -236,7 +281,16 @@ export function gradesFrom(sales, card) {
 
 /** Look up what a game card sells for once graded. */
 export async function findGrades(card) {
-  card.grades = gradesFrom(await askHelper(`${listingQuery(card).slice(0, 96)} PSA`), card);
+  const exact = `${gameQuery(card, true)} PSA`;
+  const wide = gameQuery(card, false); // also finds BGS, CGC and the rest
+  let sales = await askHelper(exact);
+  let grades = gradesFrom(sales, card);
+  // Sellers often leave the number out of the title or write it differently.
+  if (Object.values(grades).reduce((n, g) => n + g.count, 0) < 5 && wide !== exact) {
+    sales = [...new Map([...sales, ...await askHelper(wide)].map((s) => [s.url ?? s.title + s.date, s])).values()];
+    grades = gradesFrom(sales, card);
+  }
+  card.grades = grades;
 }
 
 export async function forSale(card) {

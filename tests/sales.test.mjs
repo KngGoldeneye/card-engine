@@ -153,3 +153,30 @@ test('graded prices for a game card come only from that card', () => {
   const grades = gradesFrom([s('Charizard 4/102 Base Set PSA 9', 2000), s('Charizard 4/102 PSA 9', 2200), s('Charizard 4/102 raw', 300), s('Charizard 4/102 Celebration PSA 10', 464), s('2021 Charizard 4/102 PSA 10', 400), s('Charizard 11/108 PSA 9', 40), s('Charizard 4/102 1st Edition PSA 9', 30000)], card);
   assert.deepEqual(Object.entries(grades).map(([g, i]) => [g, i.count, i.prices[0][1]]), [['PSA 9', 2, 2100]]);
 });
+
+test('slabs without a number and signed copies are not called ungraded', () => {
+  assert.equal(gradeOf({ title: '1979 Topps Gretzky #18 CGC AUTH' }), 'Authentic');
+  assert.equal(gradeOf({ title: 'Griffey Signed 1989 Upper Deck #1 PSA/DNA AUTO' }), 'Signed');
+  assert.equal(gradeOf({ title: '2024 SP Authentic Celebrini Auto', card: { set: '2024 SP Authentic Autographs' } }), 'Ungraded');
+  assert.equal(gradeOf({ title: '2024 SP Authentic #184 Celebrini' }), 'Ungraded');
+});
+
+test('a plainly worded listing joins the card the service knows', () => {
+  const known = { id: 'g1', name: 'Ken Griffey Jr.', number: '1', set: '1989 Upper Deck Base Set' };
+  const s = (title, card = null) => ({ title, card, price: 90, date: '2026-12-01', grade: null, url: null, image: null });
+  const cards = cardsFromSales([s('1989 Upper Deck Ken Griffey Jr #1', known), s('Upper Deck 1989 Ken Griffey Jr. RC Seattle Mariners #1 Star Rookie Card'), s('1989 Upper Deck Ken Griffey Jr NICE LOOKING CARD'),
+    s('1989 Upper Deck Ken Griffey Jr Error Jimmy Key back'), s('1989 Upper Deck Ken Griffey Jr #1 5/10')], 'griffey');
+  assert.deepEqual(cards.map((c) => c.count), [3, 1, 1]);
+});
+
+test('game card searches keep codes whole and use few words', () => {
+  assert.equal(listingQuery({ name: 'Blue-Eyes White Dragon', number: 'LOB-001', set: 'Legend', gameName: 'Yu-Gi-Oh!' }), 'Blue Eyes White Dragon LOB-001');
+  assert.equal(listingQuery({ name: 'Lightning Bolt', number: '161', set: 'Limited Edition Alpha', gameName: 'Magic' }), 'Lightning Bolt alpha');
+  assert.equal(listingQuery({ name: 'Elsa - Spirit of Winter (Enchanted)', number: '207/204', set: 'x', gameName: 'Lorcana' }), 'Elsa Spirit of Winter enchanted 207/204');
+});
+
+test('1st Edition grades are kept apart when a card has both', () => {
+  const card = { name: 'Blue-Eyes White Dragon', number: 'LOB-001', set: 'LOB', gameName: 'Yu-Gi-Oh!', rarity: 'Ultra Rare', prices: [['1st Edition', 900], ['Unlimited', 90]] };
+  const s = (title, price) => ({ title, price, date: '2026-12-01', grade: null, card: null, url: null, image: null });
+  assert.deepEqual(Object.keys(gradesFrom([s('Blue-Eyes White Dragon LOB-001 1st Edition PSA 8', 5000), s('Blue-Eyes White Dragon LOB-001 PSA 8', 400)], card)).sort(gradeOrder), ['PSA 8', '1st Edition PSA 8']);
+});
