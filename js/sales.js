@@ -191,7 +191,7 @@ function fitsCard(card) {
   const byTitle = (s) => saleKey({ title: s.title, grade: s.grade });
   const known = new Set((card.found ?? []).map(byTitle)); // how sellers described this card before
   // Metal copies and anniversary reprints carry the original card's number.
-  const copies = /\b(metal|celebrations|classic collection|25th|30th|30c)\b/i;
+  const copies = /\b(metal|celebrations?|classic collection|25th|30th|30c)\b/i;
   const foreign = /\b(japan|japanese|jpn?|korean|chinese|german|french|italian|spanish)\b/i;
   const setWords = words(card.set ?? '').filter((w) => !['edition', 'the', 'of', 'set', 'and', 'limited'].includes(w));
   return (l) => {
@@ -199,6 +199,8 @@ function fitsCard(card) {
     if (card.key) return saleKey(l) === card.key || known.has(byTitle(l));
     if (card.grade && gradeOf(l) !== card.grade) return false;
     if (copies.test(l.title) && !copies.test(`${card.name} ${card.set}`)) return false;
+    // The first Pokémon set is from 1999, so a later year means a reprint.
+    if (/^base set/i.test(card.set ?? '') && /\b20[12]\d\b/.test(l.title)) return false;
     if (foreign.test(l.title) && !/japan/i.test(card.gameName)) return false;
     if (card.sealed) return words(card.name).every((w) => words(l.title).includes(w)) && /case/i.test(l.title) === /case/i.test(card.name);
     if (isSealedSale(l.title) || !sameVersion(l.title, card)) return false;

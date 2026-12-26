@@ -150,6 +150,6 @@ test('a card sold only graded starts at its best grade, without the grade in its
 test('graded prices for a game card come only from that card', () => {
   const card = { name: 'Charizard', number: '004/102', set: 'Base Set', gameName: 'Pokémon', rarity: 'Holo Rare' };
   const s = (title, price) => ({ title, price, date: '2026-12-01', grade: null, card: null, url: 'https://e', image: null });
-  const grades = gradesFrom([s('Charizard 4/102 Base Set PSA 9', 2000), s('Charizard 4/102 PSA 9', 2200), s('Charizard 4/102 raw', 300), s('Charizard 11/108 PSA 9', 40), s('Charizard 4/102 1st Edition PSA 9', 30000)], card);
+  const grades = gradesFrom([s('Charizard 4/102 Base Set PSA 9', 2000), s('Charizard 4/102 PSA 9', 2200), s('Charizard 4/102 raw', 300), s('Charizard 4/102 Celebration PSA 10', 464), s('2021 Charizard 4/102 PSA 10', 400), s('Charizard 11/108 PSA 9', 40), s('Charizard 4/102 1st Edition PSA 9', 30000)], card);
   assert.deepEqual(Object.entries(grades).map(([g, i]) => [g, i.count, i.prices[0][1]]), [['PSA 9', 2, 2100]]);
 });
