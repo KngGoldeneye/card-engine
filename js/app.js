@@ -502,7 +502,16 @@ function heard({ query, game: spokenGame, min, max, sort, sport }) {
   run();
 }
 
+function fillFromAddress(params) {
+  $('query').value = params.get('q') ?? '';
+  $('kind').value = ['cards', 'sealed'].includes(params.get('show')) ? params.get('show') : 'all';
+}
+
 async function start() {
+  // Before anything loads, so it can never replace what a visitor types.
+  const first = new URLSearchParams(location.search);
+  fillFromAddress(first);
+  if (/^(magic|other|\d+)$/.test(first.get('game') ?? '')) game = first.get('game');
   setupTheme($('swatches'), $('color'));
   setupVoice($('mic'), $('heard'), heard);
 
@@ -556,13 +565,14 @@ async function start() {
 
   const fromAddress = () => {
     const params = new URLSearchParams(location.search);
-    $('query').value = params.get('q') ?? '';
-    $('kind').value = ['cards', 'sealed'].includes(params.get('show')) ? params.get('show') : 'all';
+    fillFromAddress(params);
     game = options.some(([v]) => v === params.get('game')) ? params.get('game') : '';
     run({ step: false });
   };
   window.addEventListener('popstate', () => { $('detail').close(); fromAddress(); });
-  fromAddress();
+  // Someone may have searched while the games were loading: keep what they typed.
+  if (!options.some(([v]) => v === game)) game = '';
+  run({ step: false });
 }
 
 start();
