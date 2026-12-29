@@ -212,7 +212,7 @@ function gameQuery(card, withNumber) {
   const number = /\//.test(card.number ?? '') ? card.number.replace(/\b0+(?=\d)/g, '') : card.number ?? '';
   const where = card.gameName === 'Magic' ? mainSetWords(card).join(' ') : withNumber && number ? number : '';
   if (isLorcana(card)) return plainQuery(`lorcana ${character(card)} ${withNumber ? number.split('/')[0] : ''}`);
-  return plainQuery([plainName(card).replace(/\s-\s|(?<=[a-z])-(?=[a-z])/gi, ' '), [...specials(card.name)].join(' '), where].join(' ')).slice(0, 90);
+  return plainQuery([plainName(card).replace(/\s-\s/g, ' ').replace(/([a-z])-(?=[a-z])/gi, '$1 '), [...specials(card.name)].join(' '), where].join(' ')).slice(0, 90);
 }
 
 const mainSetWords = (card) => words(card.set ?? '').filter((w) => !['edition', 'the', 'of', 'set', 'and', 'limited'].includes(w));

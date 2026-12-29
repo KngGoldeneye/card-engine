@@ -13,8 +13,30 @@ const GAMES = [
   ['other', /sports?|baseball|basketball|football|hockey|soccer|wrestling|mma|ufc|boxing|golf|tennis|racing/],
 ];
 
+const SMALL = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13,
+  fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60,
+  seventy: 70, eighty: 80, ninety: 90 };
+const NUMBER = `(?:${Object.keys(SMALL).join('|')}|hundred|thousand|a(?= hundred| thousand))`;
+
+/** "two hundred fifty" becomes 250. */
+function spokenNumber(text) {
+  let [total, part] = [0, 0];
+  for (const w of text.trim().split(/[\s-]+|\band\b/).filter(Boolean)) {
+    if (w === 'a') part = 1;
+    else if (w === 'hundred') part = (part || 1) * 100;
+    else if (w === 'thousand') { total += (part || 1) * 1000; part = 0; } else part += SMALL[w] ?? 0;
+  }
+  return total + part;
+}
+
 export function parseSpeech(sentence) {
-  let text = ` ${sentence.toLowerCase().replace(/[.?!,]+(\s|$)/g, ' ')} `;
+  let text = ` ${sentence.toLowerCase().replace(/(\d),(?=\d{3})/g, '$1').replace(/[.?!,]+(\s|$)/g, ' ')} `;
+  // Spelled-out amounts only count next to a price word, so "One Piece" stays a name.
+  const plain = `${NUMBER}(?:[\\s-]+${NUMBER})*`;
+  const amount = `${NUMBER}(?:[\\s-]+(?:and\\s+)?${NUMBER})*`;
+  text = text
+    .replace(new RegExp(`\\bbetween (${plain}) (and|to) (${plain})\\b`), (all, a, join, b) => `between ${spokenNumber(a)} ${join} ${spokenNumber(b)}`)
+    .replace(new RegExp(`\\b(under|below|over|above|than|least) (${amount})(?= dollars?| bucks?|\\s*$)`), (all, word, a) => `${word} ${spokenNumber(a)}`);
   const result = { query: '', game: null, min: null, max: null, sort: null, sport: null };
   const take = (re, fn) => {
     const m = text.match(re);
@@ -32,7 +54,9 @@ export function parseSpeech(sentence) {
   // A game name only counts when it reads as a filter, so "Dark Magician" or
   // "Magic Cylinder" stay card names.
   for (const [id, re] of GAMES) {
-    const forms = new RegExp(`\\b(?:(?:in|from) (?:${re.source})(?: cards?)?|(?:${re.source}) cards?)\\b|^\\s*(?:${re.source})\\s+`);
+    // "Magic" also starts names such as Magic Johnson, so there it needs "the gathering".
+    const opening = id === 'magic' ? 'magic the gathering' : re.source;
+    const forms = new RegExp(`\\b(?:(?:in|from) (?:${re.source})(?: cards?)?|(?:${re.source}) cards?)\\b|^\\s*(?:${opening})\\s+`);
     if (forms.test(text)) { 
       take(forms, (m) => {
         result.game = id;
@@ -44,10 +68,11 @@ export function parseSpeech(sentence) {
   }
 
   text = text
-    .replace(/^\s*(?:(?:hey|please|can you|could you)\s+)*/, ' ')
+    .replace(/^\s*how much (?:does|do|would|is|are) (.+?) (?:cost|go for|sell for|worth)\s*$/, ' $1 ')
+    .replace(/^\s*(?:(?:hey|please|can you|could you|i want to see|i want|i'd like to see|i'm looking for|i am looking for|do you have|tell me)\s+)*/, ' ')
     .replace(/^\s*(?:show me|find me|find|search for|search|look up|how much (?:is|are|for)|what(?:'s| is) the price (?:of|for)|price (?:of|for|check))\s+/, ' ')
     .replace(/\s+(?:worth|prices?|cards?)\s*$/g, ' ')
-    .replace(/^\s*(?:an?|the)\s+/, ' ')
+    .replace(/^\s*(?:an?|the|my|some|any|all)\s+/, ' ')
     .replace(/\s+(?:worth|prices?|cards?)\s*$/g, ' ')
     .replace(/^\s*cards?\s*$/, ' ');
   result.query = text.replace(/\s+/g, ' ').trim();

@@ -479,7 +479,11 @@ async function run({ step = true } = {}) {
   $('again').hidden = true;
   clearTimeout(slow);
   slow = setTimeout(() => { $('count').textContent = 'Still searching. Popular players can take up to 30 seconds the first time.'; }, 4000);
-  const found = await search(query, game, names, shownKind(query));
+  let found = await search(query, game, names, shownKind(query));
+  // Some games, such as KeyForge, are only sold as boxes and decks.
+  if (!query && !found.cards.length && !found.failed.length && game !== 'other' && shownKind(query) === 'cards' && $('kind').value === 'all') {
+    found = await search(query, game, names, 'sealed');
+  }
   if (ticket !== latest) return; // a newer search has started
   ({ cards, failed, limited, more, instead } = found);
   clearTimeout(slow);
