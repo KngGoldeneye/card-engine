@@ -15,3 +15,16 @@ namespace_id = "1001"
   [ratelimits.simple]
   limit = 15
   period = 60
+
+# Photos cost more than searches, so they have their own limit.
+[[ratelimits]]
+name = "PHOTO_LIMIT"
+namespace_id = "1002"
+
+  [ratelimits.simple]
+  limit = 20
+  period = 60
+
+# Cloudflare's own AI: free every day up to a limit, and no key to look after.
+[ai]
+binding = "AI"
