@@ -114,6 +114,7 @@ async function look(env, models, prompt, schema, photos) {
   if (!env.AI) throw new Refused(503, 'AI is not switched on');
   const messages = [{ role: 'user', content: [{ type: 'text', text: prompt }, ...photos.map((url) => ({ type: 'image_url', image_url: { url } }))] }];
   let last = null;
+  const failed = [];
   for (const model of models) {
     try {
       const out = await env.AI.run(model, {
@@ -123,10 +124,12 @@ async function look(env, models, prompt, schema, photos) {
       });
       const text = out?.response ?? out?.choices?.[0]?.message?.content;
       const answer = text && typeof text === 'object' ? text : parseJSON(String(text ?? ''));
-      if (answer) return { answer, model: model.split('/').pop() };
-      last = new Error(`${model} gave no JSON`);
+      if (answer) return { answer, model: model.split('/').pop(), failed };
+      last = new Error(`gave no JSON: ${String(text ?? '').slice(0, 120)}`);
+      failed.push(last.message);
     } catch (error) {
       last = error;
+      failed.push(String(error.message).slice(0, 200));
       console.error(model, error.message);
     }
   }
@@ -239,15 +242,15 @@ const POST = {
   /** Read the words on a card or slab. Uses the free AI allowance, not a search. */
   async '/read'(request, env) {
     const { photos } = await photosFrom(request, 1);
-    const { answer, model } = await look(env, LOOKERS, readPrompt, readSchema, photos);
-    return { ...tidyRead(answer), model };
+    const { answer, model, failed } = await look(env, LOOKERS, readPrompt, readSchema, photos);
+    return { ...tidyRead(answer), model, failed };
   },
 
   /** Estimate a card's condition from its front, its back and close-ups of the corners. */
   async '/grade'(request, env) {
     const { photos, body } = await photosFrom(request, 4);
-    const { answer, model } = await look(env, LOOKERS, conditionPrompt(body.views, body.measured), conditionSchema, photos);
-    return { ...tidyCondition(answer, body.wear), model };
+    const { answer, model, failed } = await look(env, LOOKERS, conditionPrompt(body.views, body.measured), conditionSchema, photos);
+    return { ...tidyCondition(answer, body.wear, body.views), model, failed };
   },
 
   /** Compare a photo with catalogue pictures by turning each into a vector. */

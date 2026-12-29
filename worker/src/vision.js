@@ -72,7 +72,7 @@ export const wearCap = (share) => (share >= 0.3 ? 3 : share >= 0.18 ? 4 : share 
  * Turn the four scores into an estimated grade and a range that admits doubt.
  * The AI can overlook wear, so what the pixels show sets an upper limit.
  */
-export function tidyCondition(a, wear) {
+export function tidyCondition(a, wear, views) {
   if (a.is_card === false) return { card: false };
   const parts = {};
   for (const k of ['centering', 'corners', 'edges', 'surface']) {
@@ -88,12 +88,14 @@ export function tidyCondition(a, wear) {
   const lowest = Math.min(...all);
   const average = all.reduce((x, y) => x + y, 0) / all.length;
   // Graders are held back by the worst part, so it counts most.
-  const estimate = score(Math.min(average, lowest + 1));
+  // No photo proves a gem mint 10, and an unseen back could hide anything.
+  const ceiling = Array.isArray(views) && views.includes('back') ? 9.5 : 9;
+  const estimate = score(Math.min(average, lowest + 1, ceiling));
   const photo = ['good', 'usable', 'poor'].includes(a.photo) ? a.photo : 'usable';
   const sure = ['high', 'medium', 'low'].includes(a.sure) ? a.sure : 'low';
   const spread = photo === 'poor' || sure === 'low' ? 2 : photo === 'good' && sure === 'high' ? 0.5 : 1;
   return {
-    card: true, parts, estimate, low: score(estimate - spread), high: score(estimate + spread), photo, sure,
+    card: true, parts, estimate, low: score(estimate - spread), high: score(estimate + Math.min(spread, 1)), photo, sure,
     photoNote: clean(a.photo_note, 160),
     problems: (Array.isArray(a.problems) ? a.problems : []).map((p) => clean(p, 120)).filter((p) => p && !/^(none|no )/i.test(p)).slice(0, 8),
   };
