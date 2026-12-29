@@ -16,8 +16,7 @@ const SEARCHES = {
   '/sales': { path: 'pricing/search', params: { listing_type: 'auction', limit: '500' }, keep: 6 * HOUR },
   '/listings': { path: 'marketplace/search', params: { source: 'ebay', limit: '100' }, keep: 600 },
 };
-const READERS = ['@cf/meta/llama-4-scout-17b-16e-instruct', '@cf/qwen/qwen3.8-27b'];
-const GRADERS = ['@cf/qwen/qwen3.8-27b', '@cf/meta/llama-4-scout-17b-16e-instruct'];
+const LOOKERS = ['@cf/qwen/qwen3.8-27b', '@cf/meta/llama-4-scout-17b-16e-instruct'];
 const VECTORS = '@cf/google/embeddinggemma-2';
 
 class Refused extends Error {
@@ -240,15 +239,15 @@ const POST = {
   /** Read the words on a card or slab. Uses the free AI allowance, not a search. */
   async '/read'(request, env) {
     const { photos } = await photosFrom(request, 1);
-    const { answer, model } = await look(env, READERS, readPrompt, readSchema, photos);
+    const { answer, model } = await look(env, LOOKERS, readPrompt, readSchema, photos);
     return { ...tidyRead(answer), model };
   },
 
-  /** Estimate a card's condition from its front and, if sent, its back. */
+  /** Estimate a card's condition from its front, its back and close-ups of the corners. */
   async '/grade'(request, env) {
-    const { photos, body } = await photosFrom(request, 2);
-    const { answer, model } = await look(env, GRADERS, conditionPrompt(photos.length, body.centering), conditionSchema, photos);
-    return { ...tidyCondition(answer), model };
+    const { photos, body } = await photosFrom(request, 4);
+    const { answer, model } = await look(env, LOOKERS, conditionPrompt(body.views, body.measured), conditionSchema, photos);
+    return { ...tidyCondition(answer, body.wear), model };
   },
 
   /** Compare a photo with catalogue pictures by turning each into a vector. */
