@@ -83,7 +83,10 @@ async function cardsight(env, path, options = {}) {
   const ask = () => fetch(`${API}/${path}`, { ...options, headers: { ...options.headers, 'X-API-Key': env.CARDSIGHT_API_KEY.trim() } });
   let res = await ask();
   if (res.status >= 500) res = await ask();
-  if (res.status === 429 || res.status === 402) throw new Refused(429, 'The search allowance is used up');
+  if (res.status === 429 || res.status === 402) {
+    console.error('CardSight refused', res.status, (await res.text()).slice(0, 200));
+    throw new Refused(429, 'The search allowance is used up');
+  }
   if (res.status === 404) return null;
   if (res.status === 400) throw new Refused(400, 'CardSight could not use that');
   if (!res.ok) throw new Error(`CardSight answered ${res.status}`);
@@ -194,6 +197,11 @@ const GET = {
         } : null,
       };
     });
+  },
+
+  /** How many searches this month has used. */
+  async '/usage'(url, env, context) {
+    return remembered(context, '/usage', 120, async () => ({ used: (await cardsight(env, 'subscription/'))?.calls ?? null }));
   },
 
   /** One page of a set's checklist, shown while a visitor looks at that set. */
