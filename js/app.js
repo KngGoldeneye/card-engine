@@ -1,17 +1,23 @@
 import { applyFilters, sortCards, bestPrice, queryShard } from './search.js';
 import { search, loadGames } from './sources.js';
 import { plainQuery, sportsLink } from './ebay.js';
-import { atGrade, findGrades, forSale, gradeOrder, loadSets, olderSales, salesReady } from './sales.js';
+import { atGrade, gradeOrder, loadSets, salesReady } from './sales.js';
 import { findSets, searchLink, sportLink } from './sports.js';
-import { drawGraph, inRange, loadHistory, longDate, priceOn } from './history.js';
+import { factsFit, FEATURES, groupVersions } from './facts.js';
+import { expandNickname } from './suggest.js';
+import { go, liveLink, openCard, soldLink } from './details.js';
+import { cardKey, findSaved, isSaved, load, removeKey, save } from './saved.js';
 import { setupTheme } from './theme.js';
 import { setupVoice } from './voice.js';
+import { setupSuggestions } from './typing.js';
+import { drawCards, setupCards } from './page-cards.js';
+import { drawSet, drawSetList, findSet, setupSets } from './page-sets.js';
+import { setupScan } from './page-scan.js';
+import { $, count, el, picture, say, sticker, usd } from './ui.js';
 
-const $ = (id) => document.getElementById(id);
 const POCKETS = 9;
 const SPREAD = POCKETS * 2;
 const TABS = [['', 'All games'], ['3', 'Pokémon'], ['magic', 'Magic'], ['2', 'Yu-Gi-Oh!'], ['68', 'One Piece'], ['71', 'Lorcana'], ['other', 'Sports']];
-const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 const names = new Map();
 let cards = [];
 let failed = [];
@@ -23,27 +29,9 @@ let page = 0;
 let list = [];
 let latest = 0;
 let slow = 0;
-
-function el(tag, props = {}, ...children) {
-  const node = Object.assign(document.createElement(tag), props);
-  node.append(...children.filter((c) => c != null));
-  return node;
-}
-
-const picture = (card, src) => {
-  const frame = el('span', { className: card.sealed ? 'art whole' : 'art' }, el('span', { className: 'art-name', textContent: card.name }));
-  if (src) {
-    const img = el('img', { src, alt: '', loading: 'lazy', decoding: 'async' });
-    img.addEventListener('error', () => img.remove());
-    frame.append(img);
-  }
-  return frame;
-};
-
-const sticker = (price) => el('span', {
-  className: price === null ? 'sticker none' : 'sticker',
-  textContent: price === null ? 'No price' : usd.format(price),
-});
+let view = 'search';
+let openSet = null;
+const features = new Set();
 
 const emptyPocket = () => {
   const li = el('li', { className: 'empty' }, el('span', { className: 'sleeve' }, el('span', { className: 'art' })));
@@ -138,209 +126,21 @@ function pocket(card) {
     el('span', { className: 'meta', textContent: [card.number && `#${card.number}`, card.rarity, card.grade].filter(Boolean).join(' ') }),
   );
   button.addEventListener('click', () => openCard(card));
-  return el('li', {}, button);
-}
-
-/** Price graph with a finish menu, time ranges and a date lookup. */
-async function showHistory(card, box) {
-  const heading = el('h3', { textContent: 'Price history' });
-  const note = el('p', { textContent: 'Loading past prices…' });
-  box.replaceChildren(heading, note);
-  let all;
-  try {
-    all = card.history ?? await loadHistory(card.productId);
-  } catch {
-    note.textContent = 'Could not load past prices. Close this card and open it again to retry.';
-    return;
+  if (card.siblings) {
+    const top = Math.max(...card.siblings.map((c) => bestPrice(c) ?? 0));
+    button.append(el('span', { className: 'meta versions-tag', textContent: `${card.siblings.length} versions${top > (price ?? 0) ? `, up to ${usd.format(top)}` : ''}` }));
   }
-  const finishes = Object.keys(all).filter((f) => all[f].length);
-  if (!finishes.length) { note.textContent = 'No past prices are recorded for this card.'; return; }
-
-  const finish = el('select', {}, ...finishes.map((f) => el('option', { value: f, textContent: f })));
-  // Start with the finish whose price is on the card's sticker.
-  finish.value = [...card.prices].sort((a, b) => b[1] - a[1]).map(([f]) => f).find((f) => all[f]) ?? finishes[0];
-  const range = el('select', {}, ...[['0', 'All'], ['12', 'Last year'], ['3', 'Last 3 months']].map(([value, textContent]) => el('option', { value, textContent })));
-  const date = el('input', { type: 'date' });
-  const readout = el('p', { className: 'readout' });
-  readout.setAttribute('aria-live', 'polite');
-  const plot = el('div', { className: 'plot' });
-  const say = (p, extra = '') => readout.replaceChildren(el('strong', { textContent: usd.format(p.price) }), ` on ${longDate(p.date)}${extra}`);
-
-  const draw = () => {
-    const points = inRange(all[finish.value], Number(range.value));
-    const [first, last] = [points[0], points.at(-1)];
-    date.min = all[finish.value][0].date;
-    date.max = all[finish.value].at(-1).date;
-    date.value = '';
-    const change = last.price - first.price;
-    say(last, points.length < 2 ? '' : change === 0 ? `, the same as ${longDate(first.date)}`
-      : `, ${change > 0 ? 'up' : 'down'} ${usd.format(Math.abs(change))} (${Math.round((Math.abs(change) / first.price) * 100)}%) since ${longDate(first.date)}`);
-    plot.replaceChildren(drawGraph(points, Math.max(280, plot.clientWidth), (p) => { date.value = p.date; say(p); }));
-  };
-  const lookUp = () => {
-    if (!date.value) return;
-    const p = priceOn(all[finish.value], date.value);
-    if (!p) { readout.textContent = `No price is recorded before ${longDate(all[finish.value][0].date)}.`; return; }
-    if (!inRange(all[finish.value], Number(range.value)).includes(p)) {
-      const day = date.value;
-      range.value = '0';
-      draw();
-      date.value = day;
-    }
-    plot.firstChild.show(p);
-    say(p, p.date === date.value ? '' : `, the last price recorded before ${longDate(date.value)}`);
-  };
-  finish.addEventListener('change', draw);
-  range.addEventListener('change', draw);
-  date.addEventListener('change', lookUp);
-  let older = null;
-  if (card.found && !card.searched) {
-    older = el('button', { type: 'button', className: 'older', textContent: 'Find older sales' });
-    older.addEventListener('click', async () => {
-      older.disabled = true;
-      older.textContent = 'Searching…';
-      const before = card.count;
-      try {
-        await olderSales(card);
-        card.searched = true;
-      } catch {
-        older.disabled = false;
-        older.textContent = 'Could not load older sales. Try again';
-        return;
-      }
-      await showHistory(card, box);
-      if (card.count === before) box.append(el('p', { className: 'note', textContent: 'No older sales were found.' }));
-    });
-  }
-  box.replaceChildren(heading,
-    el('div', { className: 'history-options' },
-      finishes.length > 1 ? el('label', {}, 'Finish ', finish) : null,
-      el('label', {}, 'Show ', range), el('label', {}, 'Price on date ', date)),
-    readout, plot,
-    el('p', { className: 'note', textContent: card.history ? `Finished auction sales found for this card: ${card.count.toLocaleString()}.`
-      : 'TCGplayer market prices: monthly since February 2024, and weekly for the last 3 months.' }),
-    ...(older ? [older] : []));
-  draw();
-}
-
-/** What the card costs on eBay today. Loaded on request, to save the monthly searches. */
-function showForSale(card, box) {
-  const button = el('button', { type: 'button', className: 'older', textContent: 'Show eBay prices right now' });
-  button.addEventListener('click', async () => {
-    button.disabled = true;
-    button.textContent = 'Checking eBay…';
-    let found;
-    try {
-      found = await forSale(card);
-    } catch (error) {
-      button.disabled = false;
-      button.textContent = error.limited ? 'Too many searches. Try again in a minute' : 'Could not reach eBay. Try again';
-      return;
-    }
-    const { buy, groups, auctions, asOf } = found;
-    const line = (l, text) => el('li', {},
-      el(l.url ? 'a' : 'span', l.url ? { href: l.url, target: '_blank', rel: 'noopener', textContent: l.title } : { textContent: l.title }),
-      el('span', { textContent: text }));
-    box.replaceChildren(el('h3', { textContent: 'On eBay right now' }), ...(buy.length || auctions.length ? [
-      ...(groups.length ? [el('table', {},
-        el('thead', {}, el('tr', {}, ...['Buy It Now', 'Lowest', 'Typical'].map((t) => el('th', { scope: 'col', textContent: t })))),
-        el('tbody', {}, ...groups.map((g) => el('tr', {}, el('th', { scope: 'row', textContent: `${g.label} (${g.count})` }),
-          el('td', { textContent: usd.format(g.low) }), el('td', { textContent: usd.format(g.middle) })))))] : []),
-      el('ul', { className: 'listings' },
-        ...buy.slice(0, 5).map((l) => line(l, `${usd.format(l.price)}, Buy It Now`)),
-        ...auctions.slice(0, 3).map((l) => line(l, `${usd.format(l.price)} bid so far${l.date ? `, ends ${longDate(l.date)}` : ''}`))),
-      el('p', { className: 'note', textContent: `Checked ${new Date(asOf).toLocaleTimeString(undefined, { timeStyle: 'short' })}, by CardSight AI. These are asking prices before shipping, not sale prices.` }),
-    ] : [el('p', { textContent: 'No matching listings found. The eBay links above may show more.' })]));
+  const heart = el('button', { type: 'button', className: 'heart', attrs: { 'aria-pressed': String(isSaved(card)), 'aria-label': `Save ${card.name}` } });
+  heart.addEventListener('click', () => {
+    const key = cardKey(card);
+    if (findSaved(key).length) { removeKey(key, 'Saved'); if (findSaved(key).length) say('Still in one of your other lists. Open the card to remove it there.'); else say('Removed from Saved.'); } else say(save(card, { list: 'Saved' }) ? 'Saved. Find it under My cards.' : 'Your browser did not keep it.');
+    heart.setAttribute('aria-pressed', String(isSaved(card)));
+    showSavedCount();
   });
-  box.replaceChildren(button);
+  const li = el('li', {}, button, heart);
+  li.card = card;
+  return li;
 }
-
-/**
- * Buttons that switch the open card between ungraded and graded. Sports sales
- * already hold their grades; for game cards they are looked up on request.
- */
-function gradeBar(card, base) {
-  if (base.sealed) return null;
-  const bar = el('div', { className: 'grades' });
-  bar.setAttribute('role', 'group');
-  bar.setAttribute('aria-label', 'Grade');
-  const views = new Map(Object.keys(base.grades ?? {}).map((g) => [g, atGrade(base, g)]));
-  if (!base.sales) views.set('Ungraded', base);
-  const current = card.grade ?? 'Ungraded';
-  const order = [...views.keys()].sort(gradeOrder);
-  const extra = [];
-  for (const [i, grade] of order.entries()) {
-    const price = bestPrice(views.get(grade));
-    const b = el('button', { type: 'button' }, el('span', { textContent: grade }), el('strong', { textContent: price === null ? 'No price' : usd.format(price) }),
-      views.get(grade).count === 1 ? el('small', { textContent: '1 sale' }) : null);
-    b.setAttribute('aria-pressed', String(grade === current));
-    if (i >= 8 && order.length > 9 && order.indexOf(current) < 8) { b.hidden = true; extra.push(b); }
-    b.addEventListener('click', () => {
-      openCard(views.get(grade), base);
-      $('detail-body').querySelector('.grades [aria-pressed="true"]')?.focus();
-    });
-    bar.append(b);
-  }
-  if (extra.length) {
-    const all = el('button', { type: 'button', className: 'find', textContent: `More grades (${extra.length})` });
-    all.addEventListener('click', () => { for (const b of extra) b.hidden = false; all.remove(); extra[0].focus(); });
-    bar.append(all);
-  }
-  if (!base.sales && !base.grades && salesReady()) {
-    const find = el('button', { type: 'button', className: 'find', textContent: 'Find graded prices' });
-    find.addEventListener('click', async () => {
-      find.disabled = true;
-      find.textContent = 'Searching graded sales…';
-      try {
-        await findGrades(base);
-      } catch (error) {
-        find.disabled = false;
-        find.textContent = error.limited ? 'Too many searches. Try again in a minute' : 'Could not load graded sales. Try again';
-        return;
-      }
-      if (!$('detail').open || !find.isConnected) { // closed, or another card was opened meanwhile
-        find.disabled = false;
-        return;
-      }
-      openCard(card, base);
-    });
-    bar.append(find);
-  }
-  if (!base.sales && base.grades && !Object.keys(base.grades).length) bar.append(el('p', { textContent: 'No graded sales found for this card.' }));
-  return bar;
-}
-
-function openCard(card, base = card) {
-  const ebayWords = `${card.name} ${card.set} ${card.number ?? ''} ${card.grade && card.grade !== 'Ungraded' && !card.sealed ? card.grade : ''}`;
-  const market = salesReady() ? el('section', { className: 'market' }) : null;
-  const history = card.productId || card.history ? el('section', { className: 'history' }) : null;
-  const sales = card.sales?.length ? el('ul', { className: 'listings' }, ...card.sales.map((s) => el('li', {},
-    el(s.url ? 'a' : 'span', s.url ? { href: s.url, target: '_blank', rel: 'noopener', textContent: s.title } : { textContent: s.title }),
-    el('span', { textContent: `${usd.format(s.price)}${s.date ? ` on ${longDate(s.date)}` : ''}` })))) : null;
-  const rows = card.prices.map(([finish, value]) =>
-    el('tr', {}, el('th', { scope: 'row', textContent: finish }), el('td', { textContent: usd.format(value) })));
-  $('detail-body').replaceChildren(
-    picture(card, card.large),
-    el('div', {},
-      el('h2', { textContent: card.name }),
-      el('p', { textContent: [card.gameName, card.set].filter(Boolean).join(', ') }),
-      el('p', { textContent: [card.number && `#${card.number}`, card.rarity].filter(Boolean).join(' ') }),
-      gradeBar(card, base),
-      rows.length ? el('table', {}, el('tbody', {}, ...rows)) : el('p', { textContent: 'No market price yet.' }),
-      ...(sales ? [el('h3', { textContent: 'Latest sales' }), sales] : []),
-      card.url && el('p', {}, el('a', { href: card.url, target: '_blank', rel: 'noopener', textContent: `View on ${card.source}` })),
-      el('p', {}, el('a', { href: liveLink(ebayWords), target: '_blank', rel: 'noopener', textContent: 'See live eBay listings' })),
-      el('p', {}, el('a', { href: soldLink(ebayWords), target: '_blank', rel: 'noopener', textContent: 'See sold prices on eBay' })),
-    ),
-    ...(market ? [market] : []),
-    ...(history ? [history] : []),
-  );
-  if (!$('detail').open) $('detail').showModal();
-  if (market) showForSale(card, market);
-  if (history) showHistory(card, history);
-}
-
-const liveLink = (q) => `https://www.ebay.com/sch/i.html?_nkw=${encodeURIComponent(plainQuery(q))}`;
 
 let setsShown = 0;
 let setsFor = '';
@@ -390,8 +190,6 @@ function drawSports(query, other) {
   return true;
 }
 
-const soldLink = (q) => `${liveLink(q)}&LH_Sold=1&LH_Complete=1`;
-
 const numberOrNull = (input) => (input.value === '' ? null : Number(input.value));
 
 function fillOptions(select, values, all, order) {
@@ -407,20 +205,21 @@ function render() {
   const sport = sold ? $('sport').value : '';
   // Cards show their ungraded price until a grade is chosen.
   const grade = sold ? $('rarity').value : '';
-  const shown = grade ? cards.map((c) => atGrade(c, grade)).filter(Boolean) : cards;
-  list = sortCards(applyFilters(sport ? shown.filter((c) => c.sport === sport) : shown, {
+  const wanted = { league: $('league').value, team: $('team').value, player: $('player').value, from: $('from').value, to: $('to').value, features: [...features] };
+  const shown = (grade ? cards.map((c) => atGrade(c, grade)).filter(Boolean) : cards).filter((c) => factsFit(c, wanted));
+  const single = applyFilters(sport ? shown.filter((c) => c.sport === sport) : shown, {
     min: numberOrNull($('min')), max: numberOrNull($('max')),
     rarity: sold ? '' : $('rarity').value, set: $('set').value, pricedOnly: $('priced').checked,
-  }), $('sort').value);
+  });
+  list = sortCards($('group').checked ? groupVersions(single) : single, $('sort').value);
 
   drawSpread();
   fillHolder();
 
   const query = $('query').value.trim();
   const other = game === 'other';
-  const boxes = list.filter((c) => c.sealed).length;
-  const count = (n, one, many) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
-  let message = [list.length - boxes || !boxes ? count(list.length - boxes, 'card', 'cards') : '', boxes ? count(boxes, 'box or pack', 'boxes and packs') : ''].filter(Boolean).join(' and ');
+  const boxes = single.filter((c) => c.sealed).length;
+  let message = [single.length - boxes || !boxes ? count(single.length - boxes, 'card', 'cards') : '', boxes ? count(boxes, 'box or pack', 'boxes and packs') : ''].filter(Boolean).join(' and ');
   if (!query) message = `Most valuable right now: ${message}`;
   if (sold && list.length) {
     const unclear = sport ? cards.filter((c) => !c.sport).length : 0;
@@ -439,6 +238,8 @@ function render() {
   if (more && list.length) message += '. Magic shows only its most valuable matches; add a set name to narrow it down.';
   if (query && !queryShard(query)) message = 'Type at least two letters.';
   $('count').textContent = message;
+  $('nickname').hidden = !nickname;
+  $('nickname').textContent = nickname ? `Showing results for ${nickname}.` : '';
   if (instead) {
     const fix = el('button', { type: 'button', className: 'instead', textContent: instead });
     fix.addEventListener('click', () => { $('query').value = instead; run(); });
@@ -449,7 +250,7 @@ function render() {
   $('rarity-name').textContent = sold ? 'Grade' : $('kind').value === 'sealed' ? 'Type' : 'Rarity';
 
   // On phones the filters are folded away, so say how many are in use.
-  const used = ['min', 'max', 'rarity', 'set', 'sport'].filter((id) => $(id).value).length + ($('kind').value !== 'all') + $('priced').checked;
+  const used = ['min', 'max', 'rarity', 'set', 'sport', ...FACTS, 'from', 'to'].filter((id) => $(id).value).length + ($('kind').value !== 'all') + $('priced').checked + features.size;
   $('show-filters').textContent = used ? `Filters (${used} on)` : 'Filters';
 
   $('again').hidden = !failed.length;
@@ -459,19 +260,45 @@ function render() {
   $('pricecharting').href = `https://www.pricecharting.com/search-products?q=${encodeURIComponent(query)}&type=prices`;
 }
 
+const FACTS = ['league', 'team', 'player'];
+/** Offer only the choices that the cards on the page can answer. */
+function fillFacts() {
+  const facts = cards.map((c) => c.facts).filter(Boolean);
+  for (const [id, all] of [['league', 'Any league'], ['team', 'Any team'], ['player', 'Any player']]) {
+    fillOptions($(id), facts.map((f) => f[id]), all);
+    $(`${id}-box`).hidden = $(id).options.length < 3 && !$(id).value;
+  }
+  $('year-box').hidden = !facts.some((f) => f.year);
+  if ($('year-box').hidden) { $('from').value = ''; $('to').value = ''; }
+  const amount = (name) => facts.filter((f) => f.features.includes(name)).length;
+  const offered = FEATURES.filter((name) => amount(name));
+  for (const name of [...features]) if (!offered.includes(name)) features.delete(name);
+  $('features').hidden = !offered.length;
+  $('features').replaceChildren(...offered.map((name) => {
+    const b = el('button', { type: 'button', textContent: `${name} (${amount(name).toLocaleString()})`, attrs: { 'aria-pressed': String(features.has(name)) } });
+    b.addEventListener('click', () => { if (features.has(name)) features.delete(name); else features.add(name); b.setAttribute('aria-pressed', String(features.has(name))); render(); });
+    return b;
+  }));
+}
+
+let nickname = '';
+
 /** With no search, "all" lists cards: cases of boxes would crowd out the top cards. */
 const shownKind = (query) => (query || $('kind').value !== 'all' ? $('kind').value : 'cards');
 
 /** Search again. Each new search gets its own step for the Back button. */
 async function run({ step = true } = {}) {
   const ticket = ++latest;
-  const query = $('query').value.trim();
+  const typed = $('query').value.trim();
+  const query = expandNickname(typed);
+  nickname = query !== typed ? query : '';
+  if (view !== 'search') showPage('search');
   const params = new URLSearchParams();
-  if (query) params.set('q', query);
+  if (typed) params.set('q', typed);
   if ($('kind').value !== 'all') params.set('show', $('kind').value);
   if (game) params.set('game', game);
   const address = params.size ? `?${params}` : location.pathname;
-  if (step && address !== (location.search || location.pathname)) history.pushState(null, '', address);
+  goTo(step, address);
   document.title = query ? `${query}: card prices on Card Engine` : 'Card Engine: trading card prices';
 
   markTab();
@@ -491,6 +318,7 @@ async function run({ step = true } = {}) {
   fillOptions($('rarity'), graded ? cards.flatMap((c) => Object.keys(c.grades)) : cards.map((c) => c.rarity),
     graded ? 'Ungraded first' : $('kind').value === 'sealed' ? 'Any type' : 'Any rarity', graded ? gradeOrder : undefined);
   fillOptions($('set'), cards.map((c) => c.set), 'Any set');
+  fillFacts();
   render();
 }
 
@@ -511,6 +339,72 @@ function fillFromAddress(params) {
   $('kind').value = ['cards', 'sealed'].includes(params.get('show')) ? params.get('show') : 'all';
 }
 
+const opened = {};
+const TITLES = { search: '', scan: 'Scan a card', cards: 'My cards', sets: 'Sets' };
+const goTo = (step, address) => { if (step && address !== (location.search || location.pathname)) history.pushState(null, '', address); };
+
+function showPage(name) {
+  view = name;
+  for (const page of Object.keys(TITLES)) {
+    $(`page-${page}`).hidden = page !== name;
+    $(`nav-${page}`).setAttribute('aria-current', page === name ? 'page' : 'false');
+  }
+  if (name !== 'search') document.title = `${TITLES[name]}: Card Engine`;
+}
+
+/** Open one of the other pages, or a set. */
+function visit(name, { set = null, title = null, step = true } = {}) {
+  $('detail').close();
+  showPage(name);
+  openSet = set;
+  const params = new URLSearchParams({ page: name });
+  if (set) params.set('set', set);
+  goTo(step, `?${params}`);
+  opened[name]?.();
+  if (name === 'cards') drawCards();
+  if (name === 'sets') { if (set) drawSet(set, title); else drawSetList(); }
+  if (step) window.scrollTo({ top: 0 });
+}
+
+/** Show the page an address names. Returns false when it is an ordinary search. */
+function openPage(params) {
+  const name = params.get('page');
+  if (!name || name === 'search' || !Object.hasOwn(TITLES, name)) return false;
+  const set = params.get('set');
+  visit(name, { set: name === 'sets' && /^(cs-[0-9a-f-]{36}|mtg-[a-z0-9]{2,8}|[0-9a-f]{10})$/i.test(set ?? '') ? set : null, step: false });
+  return true;
+}
+
+function showSavedCount() {
+  const n = load().items.reduce((sum, i) => sum + i.quantity, 0);
+  $('nav-cards').textContent = n ? `My cards (${n.toLocaleString()})` : 'My cards';
+}
+
+function connectPages() {
+  go.search = (query, id = '', kind = 'all') => {
+    $('detail').close();
+    $('query').value = query;
+    game = id;
+    $('kind').value = kind;
+    for (const x of ['min', 'max', 'rarity', 'set', 'sport', ...FACTS, 'from', 'to']) $(x).value = '';
+    features.clear();
+    run();
+    window.scrollTo({ top: 0 });
+  };
+  go.set = async (set, title, id) => {
+    const found = set ?? await findSet(title, id).catch(() => null);
+    if (found) visit('sets', { set: found, title }); else go.search(title, String(id ?? ''));
+  };
+  go.sets = () => visit('sets');
+  go.changed = () => {
+    showSavedCount();
+    if (view === 'search') for (const li of $('spread').querySelectorAll('li')) if (li.card) li.querySelector('.heart')?.setAttribute('aria-pressed', String(isSaved(li.card)));
+  };
+  for (const name of Object.keys(TITLES)) $(`nav-${name}`).addEventListener('click', () => { if (name === 'search') run(); else visit(name); });
+  $('detail').addEventListener('close', () => { if (view === 'cards') drawCards(); else if (view === 'sets' && openSet) drawSet(openSet); });
+  showSavedCount();
+}
+
 async function start() {
   // Before anything loads, so it can never replace what a visitor types.
   const first = new URLSearchParams(location.search);
@@ -518,15 +412,23 @@ async function start() {
   if (/^(magic|other|\d+)$/.test(first.get('game') ?? '')) game = first.get('game');
   setupTheme($('swatches'), $('color'));
   setupVoice($('mic'), $('heard'), heard);
+  setupSuggestions($('query'), $('suggestions'), () => run());
+  connectPages();
+  setupCards();
+  setupSets(names);
+  opened.scan = setupScan(names);
+  if (Object.hasOwn(TITLES, first.get('page') ?? '')) showPage(first.get('page'));
 
   $('search').addEventListener('submit', (e) => { e.preventDefault(); $('heard').textContent = ''; run(); });
   $('kind').addEventListener('change', () => { $('rarity').value = ''; $('set').value = ''; run(); });
   $('game').addEventListener('change', () => chooseGame($('game').value === 'more' ? '' : $('game').value));
-  for (const id of ['min', 'max', 'rarity', 'set', 'sort', 'priced', 'grade', 'sport']) {
+  for (const id of ['min', 'max', 'rarity', 'set', 'sort', 'priced', 'grade', 'sport', ...FACTS, 'from', 'to', 'group']) {
     $(id).addEventListener('input', render);
   }
   $('clear').addEventListener('click', () => {
-    for (const id of ['min', 'max', 'rarity', 'set']) $(id).value = '';
+    for (const id of ['min', 'max', 'rarity', 'set', ...FACTS, 'from', 'to']) $(id).value = '';
+    features.clear();
+    fillFacts();
     $('priced').checked = false;
     $('grade').value = '';
     $('sport').value = '';
@@ -569,6 +471,7 @@ async function start() {
 
   const fromAddress = () => {
     const params = new URLSearchParams(location.search);
+    if (openPage(params)) return;
     fillFromAddress(params);
     game = options.some(([v]) => v === params.get('game')) ? params.get('game') : '';
     run({ step: false });
@@ -576,7 +479,8 @@ async function start() {
   window.addEventListener('popstate', () => { $('detail').close(); fromAddress(); });
   // Someone may have searched while the games were loading: keep what they typed.
   if (!options.some(([v]) => v === game)) game = '';
-  run({ step: false });
+  if (view === 'search') run({ step: false });
+  else openPage(new URLSearchParams(location.search));
 }
 
 start();

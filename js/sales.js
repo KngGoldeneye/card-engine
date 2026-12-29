@@ -4,6 +4,8 @@ import { matches, nearlyMatches, words } from './search.js';
 import { plainQuery } from './ebay.js';
 import { isSealedSale, sealedKey } from './sealed.js';
 import { addSports, CLUES } from './sport-of.js';
+import { addFacts } from './facts.js';
+import { runInQuery } from './suggest.js';
 
 export const salesReady = (api = SPORTS_API) => Boolean(api);
 
@@ -27,6 +29,10 @@ const VARIANT = /^(silver|gold|golden|red|blue|green|purple|orange|pink|black|wh
 const SAME = { autos: 'auto', autograph: 'auto', autographed: 'auto', autographs: 'auto', signed: 'auto', signature: 'auto', signatures: 'auto', holographic: 'holo', prizms: 'prizm', exclusives: 'exclusive', golden: 'gold' };
 
 const GRADE = /\b(PSA|BGS|BVG|BCCG|SGC|CGC|CSG|TAG|HGA|GMA|AGS)\s*(?:GEM\s*(?:MT|MINT)?|MINT|NM-?MT|PRISTINE)?\s*(10|[1-9](?:\.5)?)(?![\d/.])/i;
+
+const BRANDS = /^(topps|bowman|panini|fleer|donruss|leaf|score|hoops|skybox|chrome|select|mosaic|optic|sapphire|update|mvp|spx|artifacts|opc|authentic|star|prizm|prizms)$/;
+/** The words of a title that name a special version, such as "gold refractor". */
+const variantWords = (title) => [...new Set(words(title).filter((w) => VARIANT.test(w) && !BRANDS.test(w)).map((w) => SAME[w] ?? w))].join(' ');
 
 /** The grade the service read, or else the one written in the title. */
 export function gradeOf(sale) {
@@ -75,13 +81,18 @@ const PLAIN = new Set(`rc rookie rookies star hof card cards the a of and mint n
  * Listings the service could not place often describe a card it did place. Join
  * them when the title names that card and says nothing that could set it apart.
  */
-function placeSales(sales) {
+function knownCards(sales) {
   const bases = new Map();
   for (const s of sales) if (s.card && !s.parallel && !isSealedSale(s.title)) bases.set(s.card.id, s.card);
   const known = [...bases.values()].map((card) => ({
     card, year: card.set.slice(0, 4), number: card.number.toLowerCase().replace('-', ''),
     needs: [...words(card.name), ...words(card.set.replace(/^\d{4}(-\d\d)?/, '')).filter((w) => w !== 'base' && w !== 'set')],
   }));
+  return known;
+}
+
+function placeSales(sales) {
+  const known = knownCards(sales);
   return sales.map((s) => {
     if (s.card || isSealedSale(s.title)) return s;
     const title = s.title.toLowerCase().replace(GRADE, ' ');
@@ -121,6 +132,14 @@ export function cardsFromSales(sales, query) {
   const usable = sales.filter((s) => !JUNK.test(s.title));
   let fits = usable.filter((s) => matches(text(s), query));
   if (!fits.length) fits = usable.filter((s) => nearlyMatches(text(s), query)); // a misspelled name
+  const bases = knownCards(fits);
+  /** An unplaced version, such as a gold copy, still belongs to the card with its year, set and number. */
+  const baseOf = (title) => {
+    const has = words(title.replace(/\b((?:19|20)\d\d)[-/]\d\d\b/g, '$1'));
+    const number = numberOf(title);
+    const found = number ? bases.filter((k) => k.number === number && title.match(/\b(?:19|20)\d\d\b/)?.[0] === k.year && k.needs.every((w) => has.includes(w))) : [];
+    return found.length === 1 ? found[0].card.id : null;
+  };
   const cards = new Map(); // card -> key with grade -> sales
   for (const sale of placeSales(fits)) {
     const key = saleKey(sale);
@@ -129,7 +148,7 @@ export function cardsFromSales(sales, query) {
     const byGrade = cards.get(card);
     byGrade.set(key, [...(byGrade.get(key) ?? []), sale]);
   }
-  return [...cards.values()].map((byGrade) => {
+  return [...cards].map(([cardKey, byGrade]) => {
     const all = [...byGrade.values()].flat();
     const last = all[0];
     const sealed = isSealedSale(last.title);
@@ -147,6 +166,9 @@ export function cardsFromSales(sales, query) {
       game: 'other', gameName: 'Sports',
       image: null, large: null, url: null, source: 'CardSight AI',
       grades, allSales: all,
+      cardId: known ? last.card.id : null, setId: (known && last.card.setId) || null, playerName: known ? last.card.name : '',
+      parallel: known ? last.parallel ?? '' : '', variant: known || sealed ? '' : variantWords(last.title),
+      family: sealed ? null : known ? last.card.id : baseOf(last.title) ?? cardKey,
     };
     return atGrade(card, Object.keys(grades).sort(gradeOrder)[0]);
   });
@@ -188,11 +210,14 @@ export async function olderSales(card) {
 }
 
 export async function sportsCards(query, kind = 'all') {
-  const q = plainQuery(query);
+  const { text, run } = runInQuery(query); // "Celebrini /99" or "Curry 1/1"
+  const q = plainQuery(text);
   if (q.length < 3) return [];
-  const [sales, sets] = await Promise.all([askHelper(kind === 'sealed' && !/\b(box|pack|case|sealed)/i.test(q) ? `${q} sealed box` : q), loadSets().catch(() => ({}))]);
+  const asked = run ? `${q} ${run === 1 ? '1/1' : `/${run}`}` : q;
+  const [sales, sets] = await Promise.all([askHelper(kind === 'sealed' && !/\b(box|pack|case|sealed)/i.test(q) ? `${q} sealed box` : asked), loadSets().catch(() => ({}))]);
   const found = cardsFromSales(sales, q).filter((c) => kind === 'all' || c.sealed === (kind === 'sealed'));
-  return addSports(found, q, sets);
+  const cards = addFacts(addSports(found, q, sets));
+  return run ? cards.filter((c) => c.facts.run === run) : cards;
 }
 
 const isLorcana = (card) => /lorcana/i.test(card.gameName ?? '');

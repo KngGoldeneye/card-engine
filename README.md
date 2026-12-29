@@ -9,6 +9,11 @@ Look up trading card prices by name or by voice.
 - Find sports sets and open their prices and history on SportsCardsPro
 - Voice search ("Charizard under 50 dollars") in Chrome, Edge and Safari
 - See each card ungraded first, then switch to PSA, BGS and other grades
+- Scan a card: match a photo, read a graded slab, check a whole binder page, or get an AI condition estimate with centering and wear
+- Save cards to lists, see what they are worth, and track how much of a set you have (kept in your browser)
+- Filter by sport, league, team, player, year and features such as rookies, autographs and numbered cards
+- Versions of a card grouped together, with print runs, reprint warnings and sold prices by grade and condition
+- Suggestions while you type, nicknames ("Steph") and print-run searches ("1/1")
 - Pick any color for the site
 
 ## Sports card prices
@@ -25,6 +30,12 @@ Until it is set up, sports searches link to other sites.
 
 Never put the key in this repository. If the site moves to another address, update `ALLOWED_ORIGINS`
 in `wrangler.toml`.
+
+## Photo tools
+
+The worker also runs the photo tools. CardSight AI matches pictures against its catalogue. Cloudflare Workers AI
+(the `[ai]` binding in `wrangler.toml`) reads cards, estimates condition and compares pictures as vectors. Both have
+free allowances, and photos are not stored. Centering and whitening are measured in the browser (`js/measure.js`).
 
 ## Publish it
 

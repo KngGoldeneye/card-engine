@@ -19,6 +19,12 @@
 <body>
   <header class="top">
     <a class="brand" href="./">Card Engine</a>
+    <nav class="nav" aria-label="Pages">
+      <button type="button" id="nav-search">Search</button>
+      <button type="button" id="nav-scan">Scan a card</button>
+      <button type="button" id="nav-cards">My cards</button>
+      <button type="button" id="nav-sets">Sets</button>
+    </nav>
     <fieldset class="colors">
       <legend>Site color</legend>
       <span id="swatches"></span>
@@ -27,17 +33,19 @@
   </header>
 
   <main>
+    <div id="page-search">
     <section class="hero">
       <div>
         <h1>What’s your card worth?</h1>
         <form id="search" role="search">
           <div class="bar">
-            <input id="query" type="search" placeholder="Card, player, set or box" aria-label="Search for a card, player, set or box" autocomplete="off">
+            <input id="query" type="search" placeholder="Card, player, set or box" aria-label="Search for a card, player, set or box" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="suggestions" aria-autocomplete="list">
             <button type="button" id="mic" aria-pressed="false" aria-label="Search by voice" title="Search by voice">
               <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
             </button>
             <button type="submit" class="go">Search</button>
           </div>
+          <ul id="suggestions" class="suggestions" role="listbox" aria-label="Suggestions" hidden></ul>
           <p id="heard" class="heard" aria-live="polite"></p>
         </form>
       </div>
@@ -71,11 +79,22 @@
       </label>
       <label class="game-only"><span id="rarity-name">Rarity</span> <select id="rarity"><option value="">Any rarity</option></select></label>
       <label class="game-only">Set <select id="set"><option value="">Any set</option></select></label>
+      <label id="league-box" hidden>League <select id="league"></select></label>
+      <label id="team-box" hidden>Team <select id="team"></select></label>
+      <label id="player-box" hidden>Player <select id="player"></select></label>
+      <fieldset id="year-box" class="years" hidden><legend>Year</legend>
+        <input id="from" type="number" min="1860" max="2100" inputmode="numeric" placeholder="From" aria-label="From year">
+        <input id="to" type="number" min="1860" max="2100" inputmode="numeric" placeholder="To" aria-label="To year">
+      </fieldset>
       <label>Sort by <select id="sort" class="wide"><option value="high">Price, high to low</option><option value="low">Price, low to high</option><option value="name">Name</option></select></label>
       <label class="check game-only"><input id="priced" type="checkbox"> Only with a price</label>
+      <label class="check"><input id="group" type="checkbox" checked> Group versions</label>
       <button type="button" id="clear">Clear filters</button>
     </div>
 
+    <div id="features" class="features" role="group" aria-label="Special features" hidden></div>
+
+    <p id="nickname" class="nickname" hidden></p>
     <p id="count" class="count" aria-live="polite"></p>
     <button type="button" id="again" hidden>Try again</button>
     <div class="tabs" role="group" aria-label="Game">
@@ -118,12 +137,64 @@
       <a id="ebay" target="_blank" rel="noopener">eBay sold listings</a>
       <a id="pricecharting" target="_blank" rel="noopener">PriceCharting</a>
     </p>
+    </div>
+
+    <div id="page-scan" hidden>
+      <h1>Scan a card</h1>
+      <fieldset class="modes"><legend>What do you want to know?</legend>
+        <label><input type="radio" name="scan-mode" value="what" checked> <strong>What card is this?</strong> <span>Also reads graded cases</span></label>
+        <label><input type="radio" name="scan-mode" value="binder"> <strong>A whole binder page</strong> <span>Or several cards in one photo</span></label>
+        <label><input type="radio" name="scan-mode" value="condition"> <strong>What condition is it in?</strong> <span>An AI grade estimate, centering and wear</span></label>
+      </fieldset>
+      <div id="scan-drop" class="drop">
+        <label class="file go">Take a photo <input type="file" id="scan-camera" accept="image/*" capture="environment"></label>
+        <label class="file">Choose a photo <input type="file" id="scan-file" accept="image/*"></label>
+        <p>Or drop a picture here, or paste one. Lay the card flat on a plain, dark surface in even light.</p>
+      </div>
+      <p id="scan-usage" class="note"></p>
+      <div id="scan-stage"></div>
+      <div id="scan-out" aria-live="polite"></div>
+      <p class="note">Photos are sent to CardSight AI and Cloudflare’s AI to be read, and Card Engine does not keep them. You can also look up where a picture appears online with <a href="https://tineye.com/" target="_blank" rel="noopener">TinEye’s image search</a>, which has you upload it on their site.</p>
+    </div>
+
+    <div id="page-cards" hidden>
+      <h1>My cards</h1>
+      <div id="list-tabs" class="list-tabs" role="group" aria-label="Lists"></div>
+      <p id="cards-worth" class="worth" aria-live="polite"></p>
+      <p id="cards-empty" hidden></p>
+      <div id="cards-list"></div>
+      <div class="row">
+        <button type="button" id="drop-list" class="plain-button" hidden>Delete this list</button>
+        <button type="button" id="backup" class="plain-button">Download a backup</button>
+        <label class="file">Restore a backup <input type="file" id="restore" accept="application/json,.json"></label>
+      </div>
+      <p class="note">Your cards are kept in this browser only. Clearing your browsing data removes them, so download a backup now and then.</p>
+    </div>
+
+    <div id="page-sets" hidden>
+      <div id="set-list">
+        <h1>Sets</h1>
+        <div id="my-sets"></div>
+        <form id="set-form" class="set-form" role="search">
+          <label>Find a set <input id="set-query" type="search" placeholder="Such as Base Set" autocomplete="off"></label>
+          <label>Game <select id="set-game"><option value="">All games</option></select></label>
+        </form>
+        <p id="set-count" aria-live="polite">Loading sets…</p>
+        <div id="set-results"></div>
+      </div>
+      <div id="set-view" hidden>
+        <div id="set-head"></div>
+        <div id="set-cards"></div>
+      </div>
+    </div>
   </main>
 
   <dialog id="detail" aria-label="Card prices">
     <button type="button" id="close">Close</button>
     <div id="detail-body"></div>
   </dialog>
+
+  <p id="toast" class="toast" role="status"></p>
 
   <footer>
     <p>Prices in US dollars, updated once a day. Magic from Scryfall; other games from TCGplayer via TCGCSV. Sports sales from CardSight AI. <span id="updated"></span></p>

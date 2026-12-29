@@ -97,7 +97,7 @@ export function tidyCondition(a, wear, views) {
   return {
     card: true, parts, estimate, low: score(estimate - spread), high: score(estimate + Math.min(spread, 1)), photo, sure,
     photoNote: clean(a.photo_note, 160),
-    problems: (Array.isArray(a.problems) ? a.problems : []).map((p) => clean(p, 120)).filter((p) => p && !/^(none|no )/i.test(p)).slice(0, 8),
+    problems: (Array.isArray(a.problems) ? a.problems : []).map((p) => clean(p, 120)).filter((p) => p && !/^(none|no )|blur|low[- ]res|resolution|glare|unclear/i.test(p)).slice(0, 8),
   };
 }
 

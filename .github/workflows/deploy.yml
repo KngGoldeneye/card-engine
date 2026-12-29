@@ -84,6 +84,8 @@ jobs:
           key: ${{ steps.past.outputs.cache-primary-key }}
       # Sorts days that were saved before a change to what counts as a box.
       - run: npm run sort-sealed
+      # Set checklists and typing suggestions, made from the same data.
+      - run: npm run index-sets
       - run: mkdir _site && cp -r index.html styles.css icon.svg share.png sports-sets.json js data _site/
       # Mark each file with this version, so browsers never mix old and new ones.
       - run: |

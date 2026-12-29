@@ -1,5 +1,6 @@
 import { matches, queryShard, rowMatches, searchShards, searchWords, suggest, words } from './search.js';
 import { plainQuery } from './ebay.js';
+import { addFacts } from './facts.js';
 import { salesReady, sportsCards } from './sales.js';
 
 const cache = new Map();
@@ -19,7 +20,7 @@ async function getJSON(url, none = [404]) {
 
 export const loadGames = () => getJSON('data/games.json');
 
-function fromRow([name, game, set, number, rarity, prices, id], names) {
+export function fromRow([name, game, set, number, rarity, prices, id], names) {
   return {
     name, set, number, rarity, prices,
     game, gameName: names.get(game) ?? 'Card',
@@ -70,6 +71,21 @@ async function scryfall(terms, pages) {
   return { found, more };
 }
 
+export function fromScryfall(c) {
+  const face = c.image_uris ?? c.card_faces?.[0]?.image_uris ?? {};
+  const prices = [['Normal', c.prices.usd], ['Foil', c.prices.usd_foil], ['Etched', c.prices.usd_etched]]
+    .filter(([, v]) => v != null).map(([k, v]) => [k, Number(v)]);
+  return {
+    // Two-faced cards have a real picture on the back.
+    back: c.card_faces?.[1]?.image_uris?.large ?? null, setCode: c.set,
+    name: c.name, set: c.set_name, number: c.collector_number,
+    rarity: c.rarity.replace(/^./, (l) => l.toUpperCase()), prices,
+    game: 'magic', gameName: 'Magic',
+    image: face.normal, large: face.large ?? face.normal,
+    url: c.scryfall_uri, source: 'Scryfall', productId: c.tcgplayer_id,
+  };
+}
+
 /** Magic cards from Scryfall, which searches names only, so set words are checked here. */
 async function magic(query, pages) {
   const typed = searchWords(query).filter((w) => !['magic', 'gathering', 'mtg'].includes(w));
@@ -80,18 +96,7 @@ async function magic(query, pages) {
     ({ found, more } = await scryfall(typed.slice(0, n).join(' '), pages));
     found = found.filter((c) => matches(`${c.name} ${c.set_name} ${c.set} ${c.collector_number} ${c.rarity} ${c.prices.usd_foil ? 'foil' : ''}`, typed.join(' ')));
   }
-  const cards = found.map((c) => {
-    const face = c.image_uris ?? c.card_faces?.[0]?.image_uris ?? {};
-    const prices = [['Normal', c.prices.usd], ['Foil', c.prices.usd_foil], ['Etched', c.prices.usd_etched]]
-      .filter(([, v]) => v != null).map(([k, v]) => [k, Number(v)]);
-    return {
-      name: c.name, set: c.set_name, number: c.collector_number,
-      rarity: c.rarity.replace(/^./, (l) => l.toUpperCase()), prices,
-      game: 'magic', gameName: 'Magic',
-      image: face.normal, large: face.large ?? face.normal,
-      url: c.scryfall_uri, source: 'Scryfall', productId: c.tcgplayer_id,
-    };
-  });
+  const cards = found.map(fromScryfall);
   return { cards, more: more && cards.length > 0 };
 }
 
@@ -117,6 +122,7 @@ export async function search(query, game, names, kind = 'all') {
   const settled = await Promise.allSettled(jobs.map((j) => j[1]));
   const done = settled.filter((s) => s.status === 'fulfilled').map((s) => s.value);
   const cards = done.flatMap((d) => d.cards);
+  addFacts(cards.filter((c) => !c.facts));
   const instead = cards.length || !query || game === 'other' ? null : suggest(query, seen);
   // A name no card game knows is probably a player. Asking only then saves the
   // monthly allowance of sports searches.
@@ -130,4 +136,28 @@ export async function search(query, game, names, kind = 'all') {
     limited: settled.some((s) => s.reason?.limited),
     more: done.some((d) => d.more),
   };
+}
+
+/** Every set that can be browsed: [id, game, name, cards]. Magic sets come from Scryfall. */
+export async function loadSetList(names) {
+  const [own, magicSets] = await Promise.all([
+    getJSON('data/sets/index.json').then((l) => (l ?? []).map(([id, game, name, total]) => ({ id, game, gameName: names.get(game) ?? 'Card', name, total }))),
+    getJSON('https://api.scryfall.com/sets').then((l) => (l?.data ?? []).filter((s) => s.card_count > 2 && !s.digital && !['token', 'memorabilia', 'minigame'].includes(s.set_type))
+      .map((s) => ({ id: `mtg-${s.code}`, game: 'magic', gameName: 'Magic', name: s.name, total: s.card_count, date: s.released_at }))).catch(() => []),
+  ]);
+  return [...own, ...magicSets];
+}
+
+/** The cards of one set. */
+export async function loadSet(id, names) {
+  if (id.startsWith('mtg-')) {
+    const cards = [];
+    for (let page = 1; page <= 8; page += 1) {
+      const body = await getJSON(`${SCRYFALL}?q=${encodeURIComponent(`e:${id.slice(4)} game:paper`)}&unique=prints&order=set&page=${page}`, [400, 404]);
+      cards.push(...(body?.data ?? []).map(fromScryfall));
+      if (!body?.has_more) break;
+    }
+    return addFacts(cards);
+  }
+  return addFacts(((await getJSON(`data/sets/${id}.json`)) ?? []).map((r) => fromRow(r, names)));
 }
