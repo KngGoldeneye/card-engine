@@ -20,6 +20,9 @@ const wholeNumber = (n) => String(n ?? '').split('/').map((x) => x.replace(/^0+(
 /** Novelty and special copies share the picture of the ordinary card. */
 const special = (c) => /[([]|miscellaneous|jumbo|metal|world championship/i.test(`${c.name} ${c.set}`);
 
+/** Metal, jumbo and similar copies look the same in a photo but are not the card people usually hold. */
+const novelty = (c) => /miscellaneous|jumbo|metal|oversized|world championship/i.test(`${c.name} ${c.set}`);
+
 /** How well a card fits the words that were read, from 0 to 9. */
 export function fitPoints(card, read) {
   const number = (read.number ?? '').replace(/\s/g, '');
@@ -47,7 +50,8 @@ async function candidates(read, game, names) {
  * How sure we are, from what is printed on the card and how alike the pictures
  * look. "High" needs both to agree: the best picture must also fit the number.
  */
-export function confidence({ look, points }, others) {
+export function confidence({ look, points }, others, odd = false) {
+  if (odd) return 'Low'; // a photo cannot show that a card is metal or oversized
   if (look == null) return points >= 7 ? 'Medium' : 'Low';
   const rival = Math.max(0, ...others.map((o) => o.look ?? 0));
   if (points >= 6 && look > 0.75 && look >= rival + 0.02) return 'High';
@@ -64,8 +68,8 @@ async function fromList(photo, read, game, names) {
   if (!list.length) return null;
   const looks = new Map(list.length > 1 ? (await matchPhoto(photo, list.map((x) => x.card.productId)).catch(() => ({ scores: [] }))).scores.map((x) => [x.id, x.score]) : []);
   // One point of agreement counts as much as pictures being two percent more alike.
-  const ranked = list.map((x) => ({ ...x, look: looks.get(x.card.productId) ?? null })).sort((a, b) => ((b.look ?? 0.5) + b.points * 0.02) - ((a.look ?? 0.5) + a.points * 0.02));
-  return { kind: 'game', points: ranked[0].points, options: ranked.map((x) => ({ card: x.card, look: x.look })), sure: confidence(ranked[0], ranked.slice(1)) };
+  const ranked = list.map((x) => ({ ...x, look: looks.get(x.card.productId) ?? null })).map((x) => ({ ...x, worth: (x.look ?? 0.5) + x.points * 0.02 - (novelty(x.card) ? 0.12 : 0) })).sort((a, b) => b.worth - a.worth);
+  return { kind: 'game', points: ranked[0].points, options: ranked.map((x) => ({ card: x.card, look: x.look })), sure: confidence(ranked[0], ranked.slice(1).filter((x) => novelty(ranked[0].card) || !novelty(x.card)), novelty(ranked[0].card)) };
 }
 
 /** Work out what one straightened card is. Uses a paid search only for sports and unread cards. */
