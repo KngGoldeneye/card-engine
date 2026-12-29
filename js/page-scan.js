@@ -15,31 +15,43 @@ const BRANDS = [[/pok[eé]mon|wizards|nintendo|creatures/i, '3'], [/magic|wizard
 
 const gameOf = (read) => GAMES[read.kind] ?? (read.kind === 'sports' ? 'other' : BRANDS.find(([t]) => t.test(`${read.brand} ${read.set}`))?.[1] ?? '');
 
-/** Cards in our own list that fit what was read, the best fits first. */
-async function candidates(read, game, names) {
+const bareNumber = (n) => String(n ?? '').split('/')[0].replace(/^0+(?=\d)/, '').toLowerCase();
+const wholeNumber = (n) => String(n ?? '').split('/').map((x) => x.replace(/^0+(?=\d)/, '').toLowerCase()).join('/');
+/** Novelty and special copies share the picture of the ordinary card. */
+const special = (c) => /[([]|miscellaneous|jumbo|metal|world championship/i.test(`${c.name} ${c.set}`);
+
+/** How well a card fits the words that were read, from 0 to 9. */
+export function fitPoints(card, read) {
   const number = (read.number ?? '').replace(/\s/g, '');
-  const tries = [number && `${read.name} ${number}`, read.set && `${read.name} ${read.set}`, read.name].filter(Boolean);
-  for (const q of tries) {
-    const { cards } = await search(q, game, names, 'cards');
-    const fit = cards.filter((c) => c.productId);
-    if (fit.length) {
-      const bare = (n) => String(n ?? '').split('/')[0].replace(/^0+(?=\d)/, '').toLowerCase();
-      const whole = (n) => String(n ?? '').split('/').map((x) => x.replace(/^0+(?=\d)/, '').toLowerCase()).join('/');
-      const points = (c) => (number && bare(c.number) === bare(number) ? 4 : 0) + (number.includes('/') && whole(c.number) === whole(number) ? 2 : 0) + (read.set && words(read.set).every((w) => words(c.set).includes(w)) ? 2 : 0) + (words(c.name).join(' ').startsWith(words(read.name).join(' ')) ? 1 : 0)
-        // Novelty and special copies share the picture, so prefer the ordinary card unless the photo says otherwise.
-        + (/[([]|miscellaneous|jumbo|metal|world championship/i.test(`${c.name} ${c.set}`) && !read.version ? 0 : 1);
-      return fit.map((c) => ({ c, p: points(c) })).sort((a, b) => b.p - a.p || (bestPrice(b.c) ?? 0) - (bestPrice(a.c) ?? 0)).slice(0, 20).map(({ c, p }) => ({ card: c, points: p }));
-    }
-  }
-  return [];
+  return (number && bareNumber(card.number) === bareNumber(number) ? 4 : 0) + (number.includes('/') && wholeNumber(card.number) === wholeNumber(number) ? 2 : 0)
+    + (read.set && words(read.set).every((w) => words(card.set).includes(w)) ? 2 : 0) + (words(card.name).join(' ').startsWith(words(read.name).join(' ')) ? 1 : 0) + (special(card) && !read.version ? 0 : 1);
 }
 
-/** How sure we are, from the number printed on the card and how alike the pictures look. */
-export function confidence(best, next, points) {
-  if (best == null) return points >= 5 ? 'Medium' : 'Low';
-  const lead = next == null ? 1 : best - next;
-  if (points >= 6 && best > 0.75 && lead > 0.03) return 'High';
-  if ((points >= 5 && best > 0.6) || (best > 0.8 && lead > 0.05)) return 'Medium';
+/**
+ * Cards in our own list to compare the photo with. A number can be misread, so
+ * other cards of the same name always come along for the pictures to decide.
+ */
+async function candidates(read, game, names) {
+  const number = (read.number ?? '').replace(/\s/g, '');
+  const pool = new Map();
+  for (const q of [number && `${read.name} ${number}`, read.set && `${read.name} ${read.set}`, read.name].filter(Boolean)) {
+    const { cards } = await search(q, game, names, 'cards');
+    for (const c of cards) if (c.productId && !pool.has(c.productId)) pool.set(c.productId, c);
+  }
+  const ranked = [...pool.values()].map((card) => ({ card, points: fitPoints(card, read) })).sort((a, b) => b.points - a.points || (bestPrice(b.card) ?? 0) - (bestPrice(a.card) ?? 0));
+  const sure = ranked.filter((x) => x.points >= 5).slice(0, 12);
+  return [...sure, ...ranked.filter((x) => !sure.includes(x)).slice(0, 20 - sure.length)];
+}
+
+/**
+ * How sure we are, from what is printed on the card and how alike the pictures
+ * look. "High" needs both to agree: the best picture must also fit the number.
+ */
+export function confidence({ look, points }, others) {
+  if (look == null) return points >= 7 ? 'Medium' : 'Low';
+  const rival = Math.max(0, ...others.map((o) => o.look ?? 0));
+  if (points >= 6 && look > 0.75 && look >= rival + 0.02) return 'High';
+  if ((points >= 5 && look > 0.7 && look >= rival - 0.03) || (look > 0.8 && look >= rival + 0.05)) return 'Medium';
   return 'Low';
 }
 
@@ -50,10 +62,10 @@ const sureness = (level) => el('span', { className: `sure ${level.toLowerCase()}
 async function fromList(photo, read, game, names) {
   const list = await candidates(read, game, names);
   if (!list.length) return null;
-  let scores = new Map();
-  if (list.length > 1) scores = new Map((await matchPhoto(photo, list.map((x) => x.card.productId)).catch(() => ({ scores: [] }))).scores.map((s) => [s.id, s.score]));
-  const ranked = list.map((x) => ({ ...x, look: scores.get(x.card.productId) ?? null })).sort((a, b) => ((b.look ?? 0) + b.points * 0.05) - ((a.look ?? 0) + a.points * 0.05));
-  return { kind: 'game', points: ranked[0].points, options: ranked.map((x) => ({ card: x.card, look: x.look })), sure: list.length === 1 && list[0].points >= 5 ? 'High' : confidence(ranked[0].look, ranked[1]?.look, ranked[0].points) };
+  const looks = new Map(list.length > 1 ? (await matchPhoto(photo, list.map((x) => x.card.productId)).catch(() => ({ scores: [] }))).scores.map((x) => [x.id, x.score]) : []);
+  // One point of agreement counts as much as pictures being two percent more alike.
+  const ranked = list.map((x) => ({ ...x, look: looks.get(x.card.productId) ?? null })).sort((a, b) => ((b.look ?? 0.5) + b.points * 0.02) - ((a.look ?? 0.5) + a.points * 0.02));
+  return { kind: 'game', points: ranked[0].points, options: ranked.map((x) => ({ card: x.card, look: x.look })), sure: confidence(ranked[0], ranked.slice(1)) };
 }
 
 /** Work out what one straightened card is. Uses a paid search only for sports and unread cards. */
@@ -74,9 +86,9 @@ async function recognise(canvas, names, { spend = true } = {}) {
   const hit = found.cards.find((c) => c.card) ?? found.cards[0];
   const betterSlab = hit?.slab?.grade ? hit.slab : slab;
   // It also knows some game cards, but our own list has their prices and versions.
-  if (hit?.card?.name && hit.card.features.some((f) => /^pokemon-/i.test(f))) {
-    const own = await fromList(photo, { name: hit.card.name, number: read?.number || '', set: read?.number ? '' : hit.card.set.replace(/^\d{4}\s*|\s*Checklist$/g, ''), brand: '' }, '3', names);
-    if (own) return { read, slab: betterSlab, ...own };
+  if (hit?.card?.name && !hit.card.features.some((f) => /^(NBA|WNBA|NFL|MLB|NHL|MLS|UFC|WWE|NCAA)/.test(f)) && read?.kind !== 'sports') {
+    const own = await fromList(photo, { name: hit.card.name, number: read?.number || '', set: read?.number ? '' : hit.card.set.replace(/^\d{4}\s*|\s*Checklist$/g, ''), brand: '' }, game, names);
+    if (own && (game || own.sure !== 'Low' || (own.options[0].look ?? 0) > 0.7)) return { read, slab: betterSlab, ...own };
   }
   if (hit?.card) return { read, slab: betterSlab, kind: 'sports', options: [hit.card, ...hit.others].map((c) => ({ record: c })), versions: hit.card.versions, sure: hit.sure ?? 'Low' };
   // Nothing matched, but the words on the card can still be searched.

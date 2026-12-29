@@ -5,6 +5,7 @@ import { alertsFor, suspiciouslyCheap } from '../js/alerts.js';
 import { expandNickname, PLAYERS, rank, runInQuery } from '../js/suggest.js';
 import { centering, findBorders, findCard, straighten, whitening } from '../js/measure.js';
 import { tidy } from '../js/saved.js';
+import { confidence, fitPoints } from '../js/page-scan.js';
 import { conditionPrompt, similarity, tidyCondition, tidyRead } from '../worker/src/vision.js';
 
 test('print runs are read, seasons and card numbers are not', () => {
@@ -128,4 +129,14 @@ test('what the AI reads is cleaned up', () => {
   const r = tidyRead({ kind: 'sports', name: 'A <b>', number: '23/99', serial: '23/99', year: '© 1999', grade: 'N/A', cert: '123', rookie: 'yes' });
   assert.deepEqual([r.name, r.serial, r.year, r.grade, r.cert, r.rookie], ['A b', '', '1999', '', '', false]);
   assert.equal(similarity([1, 0], [1, 0]), 1);
+});
+
+test('a misread number cannot win with high confidence', () => {
+  assert.equal(confidence({ look: 0.9, points: 8 }, [{ look: 0.84 }]), 'High');
+  assert.equal(confidence({ look: 0.76, points: 8 }, [{ look: 0.88 }]), 'Low');
+  assert.equal(confidence({ look: 0.86, points: 8 }, [{ look: 0.86 }]), 'Medium');
+  assert.equal(confidence({ look: null, points: 8 }, []), 'Medium');
+  const read = { name: 'Charizard', number: '4/102', set: '', version: '' };
+  assert.equal(fitPoints({ name: 'Charizard', number: '004/102', set: 'Base Set' }, read), 8);
+  assert.equal(fitPoints({ name: 'Charizard (Metal Card)', number: '004/102', set: 'Celebrations' }, read), 7);
 });
