@@ -83,6 +83,10 @@ async function cardsight(env, path, options = {}) {
   const ask = () => fetch(`${API}/${path}`, { ...options, headers: { ...options.headers, 'X-API-Key': env.CARDSIGHT_API_KEY.trim() } });
   let res = await ask();
   if (res.status >= 500) res = await ask();
+  if (res.status === 429) { // usually only the limit of four calls a second
+    await new Promise((r) => setTimeout(r, 1300));
+    res = await ask();
+  }
   if (res.status === 429 || res.status === 402) {
     console.error('CardSight refused', res.status, (await res.text()).slice(0, 200));
     throw new Refused(429, 'The search allowance is used up');

@@ -40,7 +40,8 @@ test('worker asks for completed sales and never leaks the key', async () => {
 });
 
 test('worker reports a used-up allowance and failures', async () => {
-  fake(429, {}); assert.equal((await ask('/sales?q=cooper')).status, 429);
+  const busy = fake(429, {}); assert.equal((await ask('/sales?q=cooper')).status, 429);
+  assert.equal(busy.length, 2); // it waits and asks once more
   fake(500, {}); assert.equal((await ask('/sales?q=cooper')).status, 502);
 });
 
@@ -187,4 +188,20 @@ test('Lorcana sales match by character and number, or by subtitle', () => {
   const grades = gradesFrom([s('2026 DISNEY LORCANA EN 11-WINTERSPELL #227 ANNA ENCHANTED PSA 10'), s('Disney Lorcana Anna Ice Breaker Enchanted PSA 10'),
     s('Disney Lorcana Anna #140 PSA 10'), s('Disney Lorcana #227 Elsa Enchanted PSA 10')], card);
   assert.equal(grades['PSA 10'].count, 2);
+});
+
+test('photo tools check what they are sent', async () => {
+  fake(200, { detections: [{ confidence: 'High', card: { id: 'x', name: 'A', year: '2024', releaseName: 'Topps', setName: 'Base' } }], detectedCount: 1 });
+  const post = (path, body, type, vars = env) => worker.fetch(new Request(`https://w.dev${path}`, { method: 'POST', headers: { Origin: SITE, 'Content-Type': type }, body }), vars, { waitUntil() {} });
+  assert.equal((await post('/identify', 'x', 'text/html')).status, 400);
+  assert.equal((await (await post('/identify', 'x', 'image/jpeg')).json()).cards[0].card.set, '2024 Topps Base');
+  assert.equal((await post('/read', '{"photos":["https://evil.example/x.jpg"]}', 'application/json')).status, 400);
+  assert.equal((await post('/read', '{"photos":["data:image/jpeg;base64,AAAA"]}', 'application/json')).status, 503);
+  const AI = { run: async () => ({ response: '{"kind":"pokemon","name":"Pikachu","number":"58/102","set":"","year":"1999","serial":"","grader":"","grade":"","cert":""}' }) };
+  assert.equal((await (await post('/read', '{"photos":["data:image/jpeg;base64,AAAA"]}', 'application/json', { ...env, AI })).json()).name, 'Pikachu');
+  assert.equal((await post('/match', '{"photos":["data:image/jpeg;base64,AAAA"],"ids":["../x"]}', 'application/json', { ...env, AI })).status, 400);
+  const pre = await worker.fetch(new Request('https://w.dev/read', { method: 'OPTIONS', headers: { Origin: SITE } }), env, {});
+  assert.equal(pre.headers.get('Access-Control-Allow-Origin'), SITE);
+  assert.equal((await ask('/card?id=not-an-id')).status, 400);
+  assert.equal((await ask('/set?id=1&page=0')).status, 400);
 });
