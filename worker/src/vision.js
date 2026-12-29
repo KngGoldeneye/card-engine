@@ -15,7 +15,7 @@ export const readSchema = {
 };
 
 export const readPrompt = `Read this photo of a trading card. Copy only what is printed on it and leave a field as "" when you cannot read it. Never guess.
-kind: which game it is, or "sports" for athletes, or "not_a_card" only when there is no card at all.
+kind: which game it is, or "sports" for athletes. A card with HP and attacks is "pokemon", one with a mana cost is "magic", one with ATK and DEF is "yugioh". Use "not_a_card" only when there is no card at all.
 name: the player or character. number: the card number, such as 4/102, OP05-119 or 57. set: the set name if printed.
 year: from the copyright line or label. brand: such as Topps or Panini. serial: a stamped print number such as 23/99, not the card number.
 version: a printed or clearly visible special version such as Refractor, Silver or Holo.
