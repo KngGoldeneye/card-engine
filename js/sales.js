@@ -195,6 +195,10 @@ export async function sportsCards(query, kind = 'all') {
   return addSports(found, q, sets);
 }
 
+const isLorcana = (card) => /lorcana/i.test(card.gameName ?? '');
+/** Lorcana sellers write "Anna #227", without the subtitle in "Anna - Ice Breaker". */
+const character = (card) => plainName(card).split(' - ')[0];
+
 const plainName = (card) => card.name.replace(/[([][^)\]]*[)\]]/g, ' ').replace(/\s-\s+[\w/-]*\d[\w/-]*\s*$/, ' ');
 const bare = (w) => w.replace(/^0+(?=\d)/, '');
 
@@ -207,6 +211,7 @@ function gameQuery(card, withNumber) {
   // "004/102" is sold as "4/102", but codes such as LOB-001 keep their zeros.
   const number = /\//.test(card.number ?? '') ? card.number.replace(/\b0+(?=\d)/g, '') : card.number ?? '';
   const where = card.gameName === 'Magic' ? mainSetWords(card).join(' ') : withNumber && number ? number : '';
+  if (isLorcana(card)) return plainQuery(`lorcana ${character(card)} ${withNumber ? number.split('/')[0] : ''}`);
   return plainQuery([plainName(card).replace(/\s-\s|(?<=[a-z])-(?=[a-z])/gi, ' '), [...specials(card.name)].join(' '), where].join(' ')).slice(0, 90);
 }
 
@@ -246,6 +251,11 @@ function fitsCard(card) {
     if (card.sealed) return words(card.name).every((w) => words(l.title).includes(w)) && /case/i.test(l.title) === /case/i.test(card.name);
     if (isSealedSale(l.title) || !sameVersion(l.title, card)) return false;
     const title = words(l.title.replace(GRADE, ' ')).map(bare);
+    if (isLorcana(card)) {
+      const has = (list) => list.length > 0 && list.every((w) => title.includes(w));
+      const who = words(character(card)).map(bare);
+      return title.includes('lorcana') && has(who) && (has(number) || has(name.slice(who.length)));
+    }
     // Magic sellers name the set instead of the card number.
     return [...name, ...(card.gameName === 'Magic' ? mainSetWords(card) : number)].every((w) => title.includes(w));
   };

@@ -172,11 +172,19 @@ test('a plainly worded listing joins the card the service knows', () => {
 test('game card searches keep codes whole and use few words', () => {
   assert.equal(listingQuery({ name: 'Blue-Eyes White Dragon', number: 'LOB-001', set: 'Legend', gameName: 'Yu-Gi-Oh!' }), 'Blue Eyes White Dragon LOB-001');
   assert.equal(listingQuery({ name: 'Lightning Bolt', number: '161', set: 'Limited Edition Alpha', gameName: 'Magic' }), 'Lightning Bolt alpha');
-  assert.equal(listingQuery({ name: 'Elsa - Spirit of Winter (Enchanted)', number: '207/204', set: 'x', gameName: 'Lorcana' }), 'Elsa Spirit of Winter enchanted 207/204');
+  assert.equal(listingQuery({ name: 'Elsa - Spirit of Winter (Enchanted)', number: '207/204', set: 'x', gameName: 'Lorcana' }), 'lorcana Elsa 207');
 });
 
 test('1st Edition grades are kept apart when a card has both', () => {
   const card = { name: 'Blue-Eyes White Dragon', number: 'LOB-001', set: 'LOB', gameName: 'Yu-Gi-Oh!', rarity: 'Ultra Rare', prices: [['1st Edition', 900], ['Unlimited', 90]] };
   const s = (title, price) => ({ title, price, date: '2026-12-01', grade: null, card: null, url: null, image: null });
   assert.deepEqual(Object.keys(gradesFrom([s('Blue-Eyes White Dragon LOB-001 1st Edition PSA 8', 5000), s('Blue-Eyes White Dragon LOB-001 PSA 8', 400)], card)).sort(gradeOrder), ['PSA 8', '1st Edition PSA 8']);
+});
+
+test('Lorcana sales match by character and number, or by subtitle', () => {
+  const card = { name: 'Anna - Ice Breaker (Enchanted)', number: '227/204', set: 'Winterspell', gameName: 'Lorcana', rarity: 'Enchanted', prices: [] };
+  const s = (title) => ({ title, price: 100, date: '2026-12-01', grade: null, card: null, url: null, image: null });
+  const grades = gradesFrom([s('2026 DISNEY LORCANA EN 11-WINTERSPELL #227 ANNA ENCHANTED PSA 10'), s('Disney Lorcana Anna Ice Breaker Enchanted PSA 10'),
+    s('Disney Lorcana Anna #140 PSA 10'), s('Disney Lorcana #227 Elsa Enchanted PSA 10')], card);
+  assert.equal(grades['PSA 10'].count, 2);
 });
