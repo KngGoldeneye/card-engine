@@ -22,7 +22,7 @@ name = "PHOTO_LIMIT"
 namespace_id = "1002"
 
   [ratelimits.simple]
-  limit = 20
+  limit = 45
   period = 60
 
 # Cloudflare's own AI: free every day up to a limit, and no key to look after.
