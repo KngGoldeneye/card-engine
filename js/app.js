@@ -7,6 +7,7 @@ import { factsFit, FEATURES, groupVersions } from './facts.js';
 import { expandNickname } from './suggest.js';
 import { go, liveLink, openCard, soldLink } from './details.js';
 import { cardKey, findSaved, isSaved, load, removeKey, save } from './saved.js';
+import { MONTHLY, setupLimit } from './limit.js';
 import { setupTheme } from './theme.js';
 import { setupVoice } from './voice.js';
 import { setupSuggestions } from './typing.js';
@@ -22,6 +23,7 @@ const names = new Map();
 let cards = [];
 let failed = [];
 let limited = false;
+let monthly = false;
 let more = false;
 let instead = null;
 let game = '';
@@ -231,7 +233,8 @@ function render() {
     : 'Nothing found. Check the spelling or choose a different game.';
   if (failed.length) message += `${/[.?!]$/.test(message) ? '' : '.'} Could not load ${failed.join(' or ')}.`;
   const sports = drawSports(query, other);
-  if (sports && !cards.length) message = limited ? 'Too many sports searches for now. Wait a minute and try again. If it keeps happening, this month’s free searches are used up; the links below still work.'
+  if (sports && !cards.length) message = monthly ? `${MONTHLY} They start again on the 1st. The links below still work.`
+    : limited ? 'Too many sports searches for now. Wait a minute and try again, or use the links below.'
     : failed.length ? `Could not load ${failed.join(' or ')} this time. Try again, or use the links below.`
     : query && salesReady() ? 'No sales found on Card Engine. Try fewer words, or look here:'
       : other ? '' : `No card game has a card called “${query}”. If it is a sports card, look it up here:`;
@@ -253,7 +256,7 @@ function render() {
   const used = ['min', 'max', 'rarity', 'set', 'sport', ...FACTS, 'from', 'to'].filter((id) => $(id).value).length + ($('kind').value !== 'all') + $('priced').checked + features.size;
   $('show-filters').textContent = used ? `Filters (${used} on)` : 'Filters';
 
-  $('again').hidden = !failed.length;
+  $('again').hidden = !failed.length || monthly;
   $('elsewhere').hidden = !query || sports;
   $('live').href = liveLink(`${query} card`);
   $('ebay').href = soldLink(`${query} card`);
@@ -312,7 +315,7 @@ async function run({ step = true } = {}) {
     found = await search(query, game, names, 'sealed');
   }
   if (ticket !== latest) return; // a newer search has started
-  ({ cards, failed, limited, more, instead } = found);
+  ({ cards, failed, limited, monthly, more, instead } = found);
   clearTimeout(slow);
   const graded = cards.some((c) => c.sales);
   fillOptions($('rarity'), graded ? cards.flatMap((c) => Object.keys(c.grades)) : cards.map((c) => c.rarity),
@@ -414,6 +417,7 @@ async function start() {
   setupVoice($('mic'), $('heard'), heard);
   setupSuggestions($('query'), $('suggestions'), () => run());
   connectPages();
+  setupLimit();
   setupCards();
   setupSets(names);
   opened.scan = setupScan(names);

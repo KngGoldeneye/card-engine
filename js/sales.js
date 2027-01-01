@@ -1,5 +1,6 @@
 // Sports cards built from their past sales.
 import { SPORTS_API } from './config.js';
+import { monthlyLimit } from './limit.js';
 import { matches, nearlyMatches, words } from './search.js';
 import { plainQuery } from './ebay.js';
 import { isSealedSale, sealedKey } from './sealed.js';
@@ -193,7 +194,11 @@ export async function askHelper(query, pause = 1500, kind = 'sales') {
     await new Promise((r) => setTimeout(r, pause));
     res = await ask();
   }
-  if (!res?.ok) throw Object.assign(new Error(`sports helper answered ${res?.status}`), { limited: res?.status === 429 });
+  if (!res?.ok) {
+    const monthly = res?.status === 429 && Boolean((await res.json().catch(() => null))?.monthly);
+    if (monthly) monthlyLimit();
+    throw Object.assign(new Error(`sports helper answered ${res?.status}`), { limited: res?.status === 429, monthly });
+  }
   const body = await res.json();
   return kind === 'sales' ? body.sales : body;
 }

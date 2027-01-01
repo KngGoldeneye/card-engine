@@ -141,6 +141,12 @@ option { background: Canvas; color: CanvasText; }
 .grades .find { align-content: center; }
 #detail-body .grades p { margin: 0; align-self: center; font-size: .875rem; }
 
+/* Monthly limit popup */
+.limit { width: min(30rem, 100% - 2rem); padding: 1.5rem; }
+.limit h2 { font: 800 1.5rem/1.15 var(--display); margin: 0 0 .75rem; }
+.limit p { margin: 0 0 .75rem; }
+.limit .go { margin-top: .5rem; }
+
 /* Price history */
 .history, .market { grid-column: 1 / -1; min-width: 0; }
 .market h3 { font: 800 1.15rem/1.2 var(--display); margin: 0; }

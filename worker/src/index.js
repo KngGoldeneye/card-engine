@@ -20,7 +20,7 @@ const LOOKERS = ['@cf/qwen/qwen3.8-27b', '@cf/meta/llama-4-scout-17b-16e-instruc
 const VECTORS = '@cf/google/embeddinggemma-2';
 
 class Refused extends Error {
-  constructor(status, message) { super(message); this.status = status; }
+  constructor(status, message, extra = {}) { super(message); this.status = status; this.extra = extra; }
 }
 
 const reply = (body, status, origin) => new Response(JSON.stringify(body), {
@@ -77,6 +77,21 @@ const trimSlab = (g) => (g ? {
   sure: g.confidence ?? null,
 } : null);
 
+const allowance = (env) => Number(env.MONTHLY_SEARCHES) || 750;
+const countUsed = async (env) => {
+  const res = await fetch(`${API}/subscription/`, { headers: { 'X-API-Key': env.CARDSIGHT_API_KEY.trim() } });
+  return { status: res.status, used: res.ok ? (await res.json()).calls ?? null : null };
+};
+
+/** Was a search refused because the month is used up, or only for being too quick? */
+async function monthIsOver(env, status) {
+  if (status === 402) return true;
+  const count = await countUsed(env).catch(() => null);
+  if (count?.used != null) return count.used >= allowance(env);
+  // It had over a second to recover, so refusing even the count means no allowance is left.
+  return status === 429 && [402, 429].includes(count?.status);
+}
+
 /** One call to CardSight, tried twice when it has a brief outage. */
 async function cardsight(env, path, options = {}) {
   if (!env.CARDSIGHT_API_KEY) throw new Refused(503, 'The API key is missing');
@@ -87,9 +102,10 @@ async function cardsight(env, path, options = {}) {
     await new Promise((r) => setTimeout(r, 1300));
     res = await ask();
   }
-  if (res.status === 429 || res.status === 402) {
+  if ([402, 403, 429].includes(res.status)) {
     console.error('CardSight refused', res.status, (await res.text()).slice(0, 200));
-    throw new Refused(429, 'The search allowance is used up');
+    if (await monthIsOver(env, res.status)) throw new Refused(429, 'This month\u2019s searches are used up', { monthly: true });
+    if (res.status === 429) throw new Refused(429, 'Too many searches');
   }
   if (res.status === 404) return null;
   if (res.status === 400) throw new Refused(400, 'CardSight could not use that');
@@ -205,7 +221,7 @@ const GET = {
 
   /** How many searches this month has used. */
   async '/usage'(url, env, context) {
-    return remembered(context, '/usage', 120, async () => ({ used: (await cardsight(env, 'subscription/'))?.calls ?? null }));
+    return remembered(context, '/usage', 120, async () => ({ used: (await countUsed(env)).used, limit: allowance(env) }));
   },
 
   /** One page of a set's checklist, shown while a visitor looks at that set. */
@@ -303,7 +319,7 @@ export default {
       const answer = request.method === 'GET' ? await GET[url.pathname](url, env, context) : await POST[url.pathname](request, env, context);
       return reply(answer, 200, origin);
     } catch (error) {
-      if (error instanceof Refused) return reply({ error: error.message }, error.status, origin);
+      if (error instanceof Refused) return reply({ error: error.message, ...error.extra }, error.status, origin);
       console.error(url.pathname, error.message);
       return reply({ error: 'The service did not answer' }, 502, origin);
     }

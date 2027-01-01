@@ -77,9 +77,9 @@ async function showHistory(card, box) {
       try {
         await olderSales(card);
         card.searched = true;
-      } catch {
+      } catch (error) {
         older.disabled = false;
-        older.textContent = 'Could not load older sales. Try again';
+        older.textContent = error.monthly ? 'Used up for this month' : 'Could not load older sales. Try again';
         return;
       }
       await showHistory(card, box);
@@ -109,7 +109,7 @@ function showForSale(card, box) {
       found = await forSale(card);
     } catch (error) {
       button.disabled = false;
-      button.textContent = error.limited ? 'Too many searches. Try again in a minute' : 'Could not reach eBay. Try again';
+      button.textContent = error.monthly ? 'Used up for this month' : error.limited ? 'Too many searches. Try again in a minute' : 'Could not reach eBay. Try again';
       return;
     }
     const { buy, groups, auctions, asOf } = found;
@@ -170,7 +170,7 @@ function gradeBar(card, base) {
         await findGrades(base);
       } catch (error) {
         find.disabled = false;
-        find.textContent = error.limited ? 'Too many searches. Try again in a minute' : 'Could not load graded sales. Try again';
+        find.textContent = error.monthly ? 'Used up for this month' : error.limited ? 'Too many searches. Try again in a minute' : 'Could not load graded sales. Try again';
         return;
       }
       if (!$('detail').open || !find.isConnected) { // closed, or another card was opened meanwhile

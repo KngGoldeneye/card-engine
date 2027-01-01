@@ -342,6 +342,6 @@ export function setupScan(names) {
   return () => {
     if (told || !helperReady) return;
     told = true;
-    usage().then(({ used }) => { if (Number.isFinite(used)) $('scan-usage').textContent = `Searches used this month: ${used.toLocaleString()} of 750.`; }).catch(() => { told = false; });
+    usage().then(({ used, limit = 750 }) => { if (Number.isFinite(used)) $('scan-usage').textContent = `Searches used this month: ${used.toLocaleString()} of ${limit.toLocaleString()}.`; }).catch(() => { told = false; });
   };
 }

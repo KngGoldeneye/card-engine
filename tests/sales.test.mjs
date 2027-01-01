@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../worker/src/index.js';
+import { renews } from '../js/limit.js';
 import { addSports } from '../js/sport-of.js';
 import { askHelper, atGrade, cardsFromSales, gradeOf, gradeOrder, gradesFrom, listingQuery, sameVersion, saleKey, sortListings } from '../js/sales.js';
 
@@ -41,7 +42,7 @@ test('worker asks for completed sales and never leaks the key', async () => {
 
 test('worker reports a used-up allowance and failures', async () => {
   const busy = fake(429, {}); assert.equal((await ask('/sales?q=cooper')).status, 429);
-  assert.equal(busy.length, 2); // it waits and asks once more
+  assert.equal(busy.filter((c) => !c.url.includes('subscription')).length, 2); // it waits and asks once more
   fake(500, {}); assert.equal((await ask('/sales?q=cooper')).status, 502);
 });
 
@@ -204,4 +205,16 @@ test('photo tools check what they are sent', async () => {
   assert.equal(pre.headers.get('Access-Control-Allow-Origin'), SITE);
   assert.equal((await ask('/card?id=not-an-id')).status, 400);
   assert.equal((await ask('/set?id=1&page=0')).status, 400);
+});
+
+test('a used-up month is told apart from searching too fast', async () => {
+  const answer = (search, count) => { globalThis.fetch = async (url) => (String(url).includes('subscription') ? Response.json(count.body ?? {}, { status: count.status ?? 200 }) : Response.json({}, { status: search })); };
+  const get = async () => { const r = await ask('/sales?q=cooper flagg'); return [r.status, (await r.json()).monthly ?? false]; };
+  answer(429, { body: { calls: 300 } }); assert.deepEqual(await get(), [429, false]);
+  answer(429, { body: { calls: 750 } }); assert.deepEqual(await get(), [429, true]);
+  answer(403, { body: { calls: 750 } }); assert.deepEqual(await get(), [429, true]);
+  answer(403, { status: 403 }); assert.deepEqual(await get(), [502, false]); // a bad key is not a used-up month
+  answer(402, {}); assert.deepEqual(await get(), [429, true]);
+  answer(429, { status: 429 }); assert.deepEqual(await get(), [429, true]);
+  answer(200, {}); assert.equal(renews(new Date('2026-12-30T10:00:00Z')).toISOString().slice(0, 10), '2027-01-01');
 });

@@ -1,5 +1,6 @@
 // Talks to the Cloudflare helper for photos, versions, population and checklists.
 import { SPORTS_API } from './config.js';
+import { MONTHLY, monthlyLimit } from './limit.js';
 
 export const helperReady = Boolean(SPORTS_API);
 
@@ -8,13 +9,14 @@ async function ask(path, options, patient = false) {
   for (let i = 0; i < 3; i += 1) {
     res = await fetch(`${SPORTS_API}${path}`, options).catch(() => null);
     // A whole binder page can reach the limit per minute, so it waits its turn.
-    const busy = patient && res?.status === 429 && !/daily|allowance/.test(await res.clone().text());
+    const busy = patient && res?.status === 429 && !/daily|monthly/.test(await res.clone().text());
     if (res && res.status < 500 && !busy) break;
     if (i < (busy ? 2 : 1)) await new Promise((r) => setTimeout(r, busy ? 20000 : 1200)); else break;
   }
   if (!res?.ok) {
     const body = await res?.json().catch(() => null);
-    throw Object.assign(new Error(body?.error ?? 'No answer'), { status: res?.status ?? 0, limited: res?.status === 429, daily: /daily AI/.test(body?.error ?? '') });
+    if (body?.monthly) monthlyLimit();
+    throw Object.assign(new Error(body?.error ?? 'No answer'), { monthly: Boolean(body?.monthly), status: res?.status ?? 0, limited: res?.status === 429, daily: /daily AI/.test(body?.error ?? '') });
   }
   return res.json();
 }
@@ -31,7 +33,8 @@ export const matchPhoto = (photo, ids) => post('/match', { photos: [photo], ids 
 /** What to tell someone when the helper could not do it. */
 export function trouble(error) {
   if (error.daily) return 'Today’s free AI checks are used up. They start again at midnight UTC.';
-  if (error.limited) return 'Too many searches for now. Wait a minute and try again. If it keeps happening, this month’s free searches are used up.';
+  if (error.monthly) return `${MONTHLY} They start again on the 1st.`;
+  if (error.limited) return 'Too many searches for now. Wait a minute and try again.';
   if (error.status === 413) return 'That photo is too large. Try a smaller one.';
   return 'That did not work this time. Try again in a moment.';
 }

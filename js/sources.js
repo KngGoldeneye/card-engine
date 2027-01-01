@@ -105,7 +105,7 @@ async function magic(query, pages) {
  * blank the page; "instead" is a corrected spelling when nothing was found.
  */
 export async function search(query, game, names, kind = 'all') {
-  const none = { cards: [], failed: [], limited: false, more: false, instead: null };
+  const none = { cards: [], failed: [], limited: false, monthly: false, more: false, instead: null };
   if (query && !queryShard(query)) return none;
   const seen = [];
   const fromSnapshot = async (folder, extra) => {
@@ -134,6 +134,7 @@ export async function search(query, game, names, kind = 'all') {
     cards, instead,
     failed: jobs.filter((_, i) => settled[i].status === 'rejected').map((j) => j[0]),
     limited: settled.some((s) => s.reason?.limited),
+    monthly: settled.some((s) => s.reason?.monthly),
     more: done.some((d) => d.more),
   };
 }

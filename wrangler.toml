@@ -5,6 +5,8 @@ workers_dev = true
 compatibility_date = "2026-12-01"
 
 [vars]
+# CardSight's free plan. Change it after moving to a bigger plan.
+MONTHLY_SEARCHES = "750"
 ALLOWED_ORIGINS = "https://knggoldeneye.github.io,http://localhost:8000"
 
 # 15 searches a minute per visitor, to protect the monthly allowance.
